@@ -47,10 +47,25 @@ export async function testGroqKey(apiKey: string): Promise<{ ok: true; primaryMo
   }
 }
 
+/** Accepts the expected object, or the same object wrapped in one extra key. */
+function unwrap(json: unknown): unknown {
+  if (json && typeof json === 'object' && !('summary' in json)) {
+    const values = Object.values(json)
+    if (values.length === 1 && values[0] && typeof values[0] === 'object') return values[0]
+  }
+  return json
+}
+
+/** Short, user-safe reason for a failed attempt (Groq messages never echo the key). */
+function reason(err: unknown): string {
+  if (err instanceof APIError) return `${err.status ?? 'network'}: ${err.message}`.slice(0, 220)
+  return (err instanceof Error ? err.message : String(err)).slice(0, 220)
+}
+
 export async function generateInsights(summary: TradeSummary, apiKey: string): Promise<{ insights: Insights; model: string }> {
   const groq = client(apiKey)
   const messages = buildMessages(summary)
-  let lastError: unknown = null
+  const failures: { model: string; err: unknown }[] = []
 
   for (const model of [PRIMARY_MODEL, FALLBACK_MODEL]) {
     try {
@@ -61,21 +76,30 @@ export async function generateInsights(summary: TradeSummary, apiKey: string): P
         temperature: 0.3,
         max_completion_tokens: 2000,
       })
-      const parsed = InsightsSchema.safeParse(JSON.parse(res.choices[0]?.message?.content || 'null'))
+      const content = res.choices[0]?.message?.content || ''
+      let json: unknown
+      try {
+        json = JSON.parse(content)
+      } catch {
+        throw new Error(`reply was not valid JSON (finish reason: ${res.choices[0]?.finish_reason ?? 'unknown'})`)
+      }
+      const parsed = InsightsSchema.safeParse(unwrap(json))
       if (parsed.success) return { insights: parsed.data, model }
-      lastError = new Error(`${model} returned JSON in the wrong shape`)
+      const issue = parsed.error.issues[0]
+      throw new Error(`reply had the wrong shape (${issue.path.join('.') || 'root'}: ${issue.message})`)
     } catch (err) {
       // A bad key fails on every model; don't burn a second request on it.
       if (err instanceof AuthenticationError) {
         throw new InsightsError('Groq rejected your API key. Check or replace it in Settings.', 400, 'KEY_REJECTED')
       }
-      lastError = err
+      failures.push({ model, err })
+      console.warn(`AI insights: ${model} failed:`, reason(err))
     }
-    console.warn(`AI insights: ${model} failed`, lastError instanceof Error ? lastError.message : lastError)
   }
 
-  if (lastError instanceof APIError && lastError.status === 429) {
+  if (failures.every(f => f.err instanceof APIError && f.err.status === 429)) {
     throw new InsightsError('Your Groq key has hit its rate limit. Please try again in a minute.', 429, 'RATE_LIMITED')
   }
-  throw new InsightsError('Couldn’t generate insights right now. Please try again shortly.', 502)
+  const detail = failures.map(f => `${f.model} → ${reason(f.err)}`).join(' | ')
+  throw new InsightsError(`Couldn’t generate insights. ${detail}`, 502)
 }

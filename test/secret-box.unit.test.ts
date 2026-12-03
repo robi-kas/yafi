@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 
+import { encryptSecret, decryptSecret, isSecretBoxConfigured, SecretBoxError } from '../lib/secret-box'
+
+// Hoisted above the import by vitest.
 vi.mock('server-only', () => ({}))
-const { encryptSecret, decryptSecret, isSecretBoxConfigured, SecretBoxError } = await import('../lib/secret-box')
 
 const SECRET = 'test-secret-that-is-at-least-32-characters-long'
 
