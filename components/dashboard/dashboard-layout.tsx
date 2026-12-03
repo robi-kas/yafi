@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils"
 import { CommandSearch, useCommandSearch } from "./command-search"
 import { NotificationToast } from "./notification-toast"
 import { MobileNav } from "./mobile-nav"
-import { motion, AnimatePresence } from "framer-motion"
+import { motion, useReducedMotion } from "framer-motion"
 import { Search } from "@/components/icons"
 import Link from "next/link"
 
@@ -19,6 +19,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   const { open, setOpen } = useCommandSearch()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const reduceMotion = useReducedMotion()
 
   return (
     <>
@@ -55,16 +56,15 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
           "min-w-0 overflow-x-clip pb-28 pt-14 transition-all duration-300 lg:pb-0 lg:pt-0",
           sidebarCollapsed ? "lg:pl-[72px]" : "lg:pl-64"
         )}>
-          <AnimatePresence mode="wait">
-            <motion.div
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18, ease: "easeOut" }}
-            >
-              {children}
-            </motion.div>
-          </AnimatePresence>
+          {/* Every page renders its own layout, so this plays as each page
+              mounts (an exit animation would never get the chance to run). */}
+          <motion.div
+            initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {children}
+          </motion.div>
         </main>
 
         <MobileNav onMore={() => setSidebarOpen(true)} />

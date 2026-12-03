@@ -192,4 +192,16 @@
       opacity: 0.5;
     }
   }
+
+  /* Winning trade rows in the desktop journal table: a thin profit-green edge
+     and a soft glow that fades across the row, a little stronger on hover. */
+  .win-row {
+    background-image: linear-gradient(90deg, color-mix(in srgb, var(--profit) 9%, transparent), transparent 45%);
+  }
+  .win-row > td:first-child {
+    box-shadow: inset 2px 0 0 var(--profit), inset 14px 0 18px -14px color-mix(in srgb, var(--profit) 55%, transparent);
+  }
+  .win-row:hover {
+    background-image: linear-gradient(90deg, color-mix(in srgb, var(--profit) 14%, transparent), transparent 60%);
+  }
 }

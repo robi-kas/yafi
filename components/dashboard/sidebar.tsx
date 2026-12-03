@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 import {
   DashboardIcon,
   AnalyticsIcon,
+  Sparkles,
   BookOpen,
   Target,
   Brain,
@@ -28,6 +29,7 @@ const navGroups = [
     items: [
       { href: "/", label: "Dashboard", icon: DashboardIcon },
       { href: "/analytics", label: "Analytics", icon: AnalyticsIcon },
+      { href: "/insights", label: "AI Insights", icon: Sparkles },
       { href: "/calendar", label: "Calendar", icon: CalendarIcon },
     ],
   },

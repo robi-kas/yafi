@@ -7,6 +7,7 @@ import { forwardRef, type ComponentProps } from "react"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
   Activity01Icon as HiActivity01Icon,
+  AiMagicIcon as HiAiMagicIcon,
   Alert02Icon as HiAlert02Icon,
   AlertCircleIcon as HiAlertCircleIcon,
   ArrowDataTransferHorizontalIcon as HiArrowDataTransferHorizontalIcon,
@@ -115,6 +116,7 @@ function createIcon(icon: HugeiconData, displayName: string) {
 }
 
 export const Activity = createIcon(HiActivity01Icon, "Activity")
+export const Sparkles = createIcon(HiAiMagicIcon, "Sparkles")
 export const AlertCircle = createIcon(HiAlertCircleIcon, "AlertCircle")
 export const AlertTriangle = createIcon(HiAlert02Icon, "AlertTriangle")
 export const ArrowDown = createIcon(HiArrowDown01Icon, "ArrowDown")

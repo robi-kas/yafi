@@ -250,6 +250,10 @@ model UserSettings {
   userId       String   @id // Supabase auth.users.id
   mt5Config    Json?
   webhookToken String   @unique
+  // User's own Groq API key, AES-256-GCM encrypted (lib/secret-box.ts). Never
+  // sent to the browser; groqKeyHint (last 4 chars) is what the UI shows.
+  groqApiKey   String?
+  groqKeyHint  String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 }
@@ -267,4 +271,16 @@ model DisciplineLog {
 
   @@unique([userId, date])
   @@index([userId])
+}
+
+// Last AI insights result per user, plus the cooldown clock. requestedAt is
+// claimed atomically before each Groq call so rapid clicks can't stack up.
+model AiInsight {
+  userId      String    @id // Supabase auth.users.id
+  payload     Json?
+  model       String?
+  tradeCount  Int       @default(0)
+  requestedAt DateTime  @default(now())
+  generatedAt DateTime?
+  updatedAt   DateTime  @updatedAt
 }

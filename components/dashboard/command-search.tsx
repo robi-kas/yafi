@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import {
   DashboardIcon,
   AnalyticsIcon,
+  Sparkles,
   Calendar,
   BookOpen,
   Target,
@@ -31,6 +32,7 @@ import { cn } from "@/lib/utils"
 const pages = [
   { name: "Dashboard", href: "/", icon: DashboardIcon },
   { name: "Analytics", href: "/analytics", icon: AnalyticsIcon },
+  { name: "AI Insights", href: "/insights", icon: Sparkles },
   { name: "Calendar", href: "/calendar", icon: Calendar },
   { name: "Trades", href: "/journal", icon: BookOpen },
   { name: "Strategies", href: "/strategies", icon: Target },

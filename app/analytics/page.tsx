@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react"
 import { DashboardLayout } from "@/components/dashboard/dashboard-layout"
+import { AnimatedNumber } from "@/components/animated-number"
 import { useDashboard } from "@/context/dashboard-context"
 import { EquityCurveChart } from "@/components/dashboard/trading-charts"
 import {
@@ -139,6 +140,8 @@ const GRID_H = <CartesianGrid horizontal={false} stroke="var(--border)" />
 const CURSOR = { fill: "var(--accent)", fillOpacity: 0.5 }
 const money = (v: number) => formatMoney(v, { sign: true })
 const pct = (v: number) => `${Number(v).toFixed(1)}%`
+const fixed2 = (v: number) => v.toFixed(2)
+const signedR = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}R`
 const pf = (v: number) => (v === Infinity ? "∞" : v.toFixed(2))
 const monthLabel = (key: string) => {
   const [y, mo] = key.split("-").map(Number)
@@ -599,18 +602,18 @@ function AnalyticsInner() {
 
       {/* KPIs */}
       <div className="mb-6 grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
-        <StatCard label="Net P&L" value={money(m.totalPnl)} tone={pnlTone(m.totalPnl)} icon={m.totalPnl >= 0 ? TrendingUp : TrendingDown} sub={`${m.totalTrades} trades`} />
-        <StatCard label="Win rate" value={pct(m.winRate)} icon={Target} sub={`${m.wins} wins · ${m.losses} losses · ${m.breakeven} BE`} />
+        <StatCard label="Net P&L" value={<AnimatedNumber value={m.totalPnl} format={money} />} tone={pnlTone(m.totalPnl)} icon={m.totalPnl >= 0 ? TrendingUp : TrendingDown} sub={`${m.totalTrades} trades`} />
+        <StatCard label="Win rate" value={<AnimatedNumber value={m.winRate} format={pct} />} icon={Target} sub={`${m.wins} wins · ${m.losses} losses · ${m.breakeven} BE`} />
         <StatCard
           label="Profit factor"
-          value={m.profitFactor === Infinity ? "∞" : m.profitFactor ? m.profitFactor.toFixed(2) : "—"}
+          value={m.profitFactor === Infinity ? "∞" : m.profitFactor ? <AnimatedNumber value={m.profitFactor} format={fixed2} /> : "—"}
           tone={m.profitFactor >= 1 ? "profit" : m.profitFactor > 0 ? "loss" : "default"}
           icon={Trophy}
           sub={`Avg win ${formatMoney(m.avgWin)} · Avg loss ${formatMoney(m.avgLoss)}`}
         />
         <StatCard
           label="Avg R per trade"
-          value={`${m.avgRR >= 0 ? "+" : ""}${m.avgRR.toFixed(2)}R`}
+          value={<AnimatedNumber value={m.avgRR} format={signedR} />}
           tone={pnlTone(m.avgRR)}
           icon={Activity}
           sub={`Net ${m.netR >= 0 ? "+" : ""}${m.netR.toFixed(2)}R`}
@@ -662,18 +665,18 @@ function AnalyticsInner() {
           <PanelBody className="grid grid-cols-1 gap-6 md:grid-cols-3">
             <div>
               <p className="text-xs text-muted-foreground">Expectancy per trade</p>
-              <p className={cn("mt-1 font-mono text-xl font-semibold tabular", toneClass(signTone(expectancyPerTrade)))}>{money(expectancyPerTrade)}</p>
+              <p className={cn("mt-1 font-mono text-xl font-semibold tabular", toneClass(signTone(expectancyPerTrade)))}><AnimatedNumber value={expectancyPerTrade} format={money} /></p>
               <p className="mt-1 text-xs text-muted-foreground">Expected value of an average trade</p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Recovery factor</p>
-              <p className="mt-1 font-mono text-xl font-semibold tabular">{Number.isFinite(recovery) ? recovery.toFixed(2) : "∞"}</p>
+              <p className="mt-1 font-mono text-xl font-semibold tabular">{Number.isFinite(recovery) ? <AnimatedNumber value={recovery} format={fixed2} /> : "∞"}</p>
               <p className="mt-1 text-xs text-muted-foreground">Net profit divided by max drawdown</p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Total net R</p>
               <p className={cn("mt-1 font-mono text-xl font-semibold tabular", toneClass(signTone(m.netR)))}>
-                {m.netR >= 0 ? "+" : ""}{m.netR.toFixed(2)}R
+                <AnimatedNumber value={m.netR} format={signedR} />
               </p>
               <p className="mt-1 text-xs text-muted-foreground">Sum of every trade’s R multiple</p>
             </div>

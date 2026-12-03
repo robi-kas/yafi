@@ -1,6 +1,9 @@
 "use client"
 
 import { useState, Fragment, useMemo, useEffect } from "react"
+import { motion, useReducedMotion } from "framer-motion"
+import { useTheme } from "next-themes"
+import { BorderBeam } from "border-beam"
 import { DashboardLayout } from "@/components/dashboard/dashboard-layout"
 import { TradeEntryForm } from "@/components/dashboard/trade-entry-form"
 import { useDashboard } from "@/context/dashboard-context"
@@ -174,6 +177,8 @@ function FilterSelect({
 
 export default function TradeJournal() {
   const { trades, deleteTrade, isLoading } = useDashboard()
+  const reduceMotion = useReducedMotion()
+  const { resolvedTheme } = useTheme()
   const [showForm, setShowForm] = useState(false)
   const [selectedTrade, setSelectedTrade] = useState<string | null>(null)
   const [expandedRow, setExpandedRow] = useState<string | null>(null)
@@ -491,16 +496,16 @@ export default function TradeJournal() {
             <>
             {/* Phone: one card per trade */}
             <ul className="divide-y divide-border md:hidden">
-              {filteredTrades.map((trade) => {
+              {filteredTrades.map((trade, index) => {
                 const resultVal = trade.tradeStatus === "open" ? "" : calcResult(trade)
                 const mistakeList = allMistakeTags(trade)
                 const legacy = isLegacyTrade(trade)
                 const isExpanded = expandedRow === trade.id
                 const pl = trade.profitLoss || 0
                 const rr = getRRDisplay(trade)
-                return (
-                  <li key={trade.id}>
-                    <button
+                const row = (
+                    <motion.button
+                      whileTap={reduceMotion ? undefined : { scale: 0.985 }}
                       type="button"
                       onClick={() => setExpandedRow(isExpanded ? null : trade.id)}
                       className={cn("flex w-full items-start gap-3 px-4 py-3 text-left transition-colors active:bg-accent/40", isExpanded && "bg-accent/30")}
@@ -529,7 +534,21 @@ export default function TradeJournal() {
                         </p>
                         {rr !== "-" && <p className="font-mono text-xs text-muted-foreground tabular">{rr}</p>}
                       </div>
-                    </button>
+                    </motion.button>
+                )
+                return (
+                  <motion.li
+                    key={trade.id}
+                    // Entrance only: rows added later (filters) just fade in; delay capped so long lists don't lag.
+                    initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.3, ease: "easeOut", delay: Math.min(index, 10) * 0.035 }}
+                  >
+                    {resultVal === "win" ? (
+                      <BorderBeam size="line" colorVariant="forest" theme={resolvedTheme === "light" ? "light" : "dark"} strength={0.8} borderRadius={0}>
+                        {row}
+                      </BorderBeam>
+                    ) : row}
                     {isExpanded && (
                       <div className="border-t border-border bg-background/40">
                         {renderDetails(trade, mistakeList, legacy)}
@@ -548,7 +567,7 @@ export default function TradeJournal() {
                         </div>
                       </div>
                     )}
-                  </li>
+                  </motion.li>
                 )
               })}
             </ul>
@@ -597,8 +616,9 @@ export default function TradeJournal() {
                       <Fragment key={trade.id}>
                         <tr
                           className={cn(
-                            "cursor-pointer border-b border-border transition-colors hover:bg-accent/40",
-                            isExpanded && "bg-accent/30"
+                            "cursor-pointer border-b border-border transition-[background-color,box-shadow] hover:bg-accent/40",
+                            isExpanded && "bg-accent/30",
+                            resultVal === "win" && "win-row"
                           )}
                           onClick={() => setExpandedRow(isExpanded ? null : trade.id)}
                         >
