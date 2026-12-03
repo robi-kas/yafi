@@ -23,6 +23,7 @@ import {
   Brain01Icon as HiBrain01Icon,
   Calculator01Icon as HiCalculator01Icon,
   Calendar03Icon as HiCalendar03Icon,
+  ChartCandlestickIcon as HiCandlestickIcon,
   Cancel01Icon as HiCancel01Icon,
   CancelCircleIcon as HiCancelCircleIcon,
   ChartDecreaseIcon as HiChartDecreaseIcon,
@@ -40,6 +41,8 @@ import {
   Download04Icon as HiDownload04Icon,
   DragDropVerticalIcon as HiDragDropVerticalIcon,
   FavouriteIcon as HiFavouriteIcon,
+  FloppyDiskIcon as HiFloppyDiskIcon,
+  HistoryIcon as HiHistoryIcon,
   File01Icon as HiFile01Icon,
   FileScriptIcon as HiFileScriptIcon,
   FileUploadIcon as HiFileUploadIcon,
@@ -133,6 +136,9 @@ export const BookOpen = createIcon(HiBookOpen01Icon, "BookOpen")
 export const Brain = createIcon(HiBrain01Icon, "Brain")
 export const Calculator = createIcon(HiCalculator01Icon, "Calculator")
 export const Calendar = createIcon(HiCalendar03Icon, "Calendar")
+export const Save = createIcon(HiFloppyDiskIcon, "Save")
+export const History = createIcon(HiHistoryIcon, "History")
+export const CandlestickChart = createIcon(HiCandlestickIcon, "CandlestickChart")
 export const Check = createIcon(HiTick02Icon, "Check")
 export const CheckCircle = createIcon(HiCheckmarkCircle02Icon, "CheckCircle")
 export const CheckCircle2 = createIcon(HiCheckmarkCircle02Icon, "CheckCircle2")

@@ -7,6 +7,7 @@ import {
   DashboardIcon,
   AnalyticsIcon,
   Sparkles,
+  CandlestickChart,
   BookOpen,
   Target,
   Brain,
@@ -37,6 +38,7 @@ const navGroups = [
     label: "Journal",
     items: [
       { href: "/journal", label: "Trades", icon: BookOpen },
+      { href: "/backtest", label: "Backtest", icon: CandlestickChart },
       { href: "/strategies", label: "Strategies", icon: Target },
       { href: "/discipline", label: "Discipline", icon: Brain },
       { href: "/notes", label: "Notes", icon: StickyNote },

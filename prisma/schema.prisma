@@ -254,6 +254,11 @@ model UserSettings {
   // sent to the browser; groqKeyHint (last 4 chars) is what the UI shows.
   groqApiKey   String?
   groqKeyHint  String?
+  // Market data keys for backtesting, encrypted the same way.
+  twelveDataKey      String?
+  twelveDataKeyHint  String?
+  alphaVantageKey    String?
+  alphaVantageKeyHint String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 }
@@ -283,4 +288,67 @@ model AiInsight {
   requestedAt DateTime  @default(now())
   generatedAt DateTime?
   updatedAt   DateTime  @updatedAt
+}
+
+// Cached OHLCV candles for backtesting. Per user: each user's data comes from
+// their own provider key (free plans don't allow sharing it). Old candles are
+// never refetched; PriceCacheRange records what has been fetched.
+model PriceCache {
+  id        String   @id @default(cuid())
+  userId    String
+  symbol    String   // canonical key, e.g. EURUSD, XAUUSD, QQQ
+  timeframe String   // M15, M30, H1, H4, D1
+  time      DateTime // candle open time (UTC)
+  open      Float
+  high      Float
+  low       Float
+  close     Float
+  volume    Float?
+  fetchedAt DateTime @default(now())
+
+  @@unique([userId, symbol, timeframe, time])
+  @@index([userId, symbol, timeframe])
+}
+
+model PriceCacheRange {
+  userId    String
+  symbol    String
+  timeframe String
+  fromTime  DateTime // earliest time covered (no earlier data exists or was requested)
+  toTime    DateTime // latest candle stored
+  provider  String
+  fetchedAt DateTime @default(now()) // newest-data refresh; older than 24h => refetch the tail
+
+  @@id([userId, symbol, timeframe])
+}
+
+model BacktestSetup {
+  id        String           @id @default(cuid())
+  userId    String
+  name      String
+  config    Json
+  results   BacktestResult[]
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+model BacktestResult {
+  id           String         @id @default(cuid())
+  userId       String
+  setupId      String?
+  setup        BacktestSetup? @relation(fields: [setupId], references: [id], onDelete: SetNull)
+  summary      Json
+  tradeCount   Int
+  winRate      Float
+  profitFactor Float?
+  netPnl       Float
+  maxDrawdown  Float
+  sharpeRatio  Float?
+  createdAt    DateTime       @default(now())
+
+  @@index([userId])
+  @@index([setupId])
 }

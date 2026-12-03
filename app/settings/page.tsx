@@ -4,6 +4,7 @@ import React, { useRef, useState, useEffect, Suspense } from "react"
 import { ProfileSettings } from "@/components/settings/profile-settings"
 import { Mt5SyncSettings } from "@/components/settings/mt5-sync-settings"
 import { AiInsightsSettings } from "@/components/settings/ai-insights-settings"
+import { MarketDataSettings } from "@/components/settings/market-data-settings"
 import { DashboardLayout } from "@/components/dashboard/dashboard-layout"
 import { useDashboard, Trade } from "@/context/dashboard-context"
 import { getWinLossCounts, calculateWinRate } from "@/lib/trading-metrics"
@@ -336,7 +337,7 @@ export default function SettingsPage() {
     return (
         <DashboardLayout>
             <Page className="max-w-4xl md:mx-0">
-                <PageHeader title="Settings" description="Your profile, broker connection, AI insights and data" />
+                <PageHeader title="Settings" description="Your profile, broker connection, AI insights, market data and data" />
 
                 <div className="space-y-4 md:space-y-6">
                     {/* Profile: name, email, password */}
@@ -363,6 +364,11 @@ export default function SettingsPage() {
                     {/* AI insights: the user's own Groq API key */}
                     <div id="ai-insights" className="scroll-mt-20">
                         <AiInsightsSettings />
+                    </div>
+
+                    {/* Market data keys for backtesting */}
+                    <div id="market-data" className="scroll-mt-20">
+                        <MarketDataSettings />
                     </div>
 
                     {/* Data */}
