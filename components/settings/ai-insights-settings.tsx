@@ -63,9 +63,7 @@ export function AiInsightsSettings() {
         r.ok
           ? {
               ok: true,
-              text: r.primaryModel
-                ? "Connected. Llama 3.3 70B is available on your plan."
-                : "Connected. Your plan doesn’t include Llama 3.3 70B, so insights will use Llama 3.1 8B.",
+              text: `Connected. Insights will use ${r.model}.`,
             }
           : { ok: false, text: r.error },
       )

@@ -28,7 +28,8 @@ describe('secret box (AES-256-GCM for user API keys)', () => {
 
   it('detects tampering', () => {
     const [v, iv, tag, ct] = encryptSecret('gsk_key', 'u').split('.')
-    const flipped = ct.slice(0, -1) + (ct.endsWith('A') ? 'B' : 'A')
+    // Flip the first char: it always carries 6 real bits (the last one may be padding).
+    const flipped = (ct[0] === 'A' ? 'B' : 'A') + ct.slice(1)
     expect(() => decryptSecret([v, iv, tag, flipped].join('.'), 'u')).toThrow(SecretBoxError)
     expect(() => decryptSecret('garbage', 'u')).toThrow(SecretBoxError)
   })
