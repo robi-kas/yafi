@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react"
 import { DashboardLayout } from "@/components/dashboard/dashboard-layout"
 import { AnimatedNumber } from "@/components/animated-number"
+import { ExportReportButton } from "@/components/analytics/export-report"
 import { useDashboard } from "@/context/dashboard-context"
 import { EquityCurveChart } from "@/components/dashboard/trading-charts"
 import {
@@ -585,7 +586,11 @@ function AnalyticsInner() {
 
   return (
     <Page>
-      <PageHeader title="Analytics" description="Where your edge comes from, and where it leaks." />
+      <PageHeader
+        title="Analytics"
+        description="Where your edge comes from, and where it leaks."
+        actions={<ExportReportButton trades={allTrades} totalDeposit={performanceMetrics.totalDeposit} />}
+      />
 
       {legacyCount > 0 && (
         <div className="mb-6 flex items-start gap-3 rounded-xl border border-warning/25 bg-warning/5 p-4">

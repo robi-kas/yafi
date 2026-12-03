@@ -161,6 +161,68 @@ export function getPerformanceBySymbol(trades: Trade[]): SymbolStat[] {
   return results.sort((a, b) => b.netPnl - a.netPnl)
 }
 
+export interface StrategyStat {
+  strategy: string
+  totalTrades: number
+  wins: number
+  losses: number
+  winRate: number
+  netPnl: number
+  profitFactor: number
+  netR: number
+}
+
+export function getStrategyPerformance(trades: Trade[]): StrategyStat[] {
+  const map = new Map<string, Trade[]>()
+  for (const t of trades) {
+    const name = t.strategy?.trim() || "No strategy"
+    if (!map.has(name)) map.set(name, [])
+    map.get(name)!.push(t)
+  }
+  return [...map].map(([strategy, subset]) => {
+    const { wins, losses } = getWinLossCounts(subset)
+    return {
+      strategy,
+      totalTrades: subset.length,
+      wins,
+      losses,
+      winRate: calculateWinRate(wins, losses),
+      netPnl: subset.reduce((s, t) => s + (t.profitLoss || 0), 0),
+      profitFactor: calculateProfitFactor(subset),
+      netR: sumR(subset),
+    }
+  }).sort((a, b) => b.netPnl - a.netPnl)
+}
+
+/**
+ * Sharpe ratio of per-trade returns (risk-free rate 0, not annualised). Each
+ * return is the trade's P&L as a fraction of the balance before it; without a
+ * positive starting balance (or if the balance ever hits zero) raw P&L is used
+ * instead. null with fewer than 2 trades or no variation.
+ */
+export function getSharpeRatio(trades: Trade[], startingBalance = 0): number | null {
+  const sorted = [...trades].sort(
+    (a, b) => new Date(a.exitTime || a.entryTime).getTime() - new Date(b.exitTime || b.entryTime).getTime()
+  )
+  if (sorted.length < 2) return null
+  const pnls = sorted.map(t => t.profitLoss || 0)
+  let returns = pnls
+  if (startingBalance > 0) {
+    let balance = startingBalance
+    const pct: number[] = []
+    for (const p of pnls) {
+      if (balance <= 0) break
+      pct.push(p / balance)
+      balance += p
+    }
+    if (pct.length === pnls.length) returns = pct
+  }
+  const mean = returns.reduce((s, r) => s + r, 0) / returns.length
+  const variance = returns.reduce((s, r) => s + (r - mean) ** 2, 0) / (returns.length - 1)
+  const sd = Math.sqrt(variance)
+  return sd > 0 ? mean / sd : null
+}
+
 export interface DayDistribution {
   day: string
   wins: number
