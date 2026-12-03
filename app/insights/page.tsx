@@ -11,7 +11,7 @@ import { DashboardLayout } from "@/components/dashboard/dashboard-layout"
 import { Button } from "@/components/ui/button"
 import { Page, PageHeader, Panel, PanelHeader, PanelBody, EmptyState } from "@/components/kit"
 import { Sparkles, Target, AlertTriangle, AlertCircle, Trophy, Brain, ShieldCheck, Info, Settings, type IconComponent } from "@/components/icons"
-import { AI_TRADE_LIMIT, type AiErrorCode, type InsightsResponse, type InsightSectionKey, type Insights } from "@/lib/ai-insights"
+import { AI_COOLDOWN_MS, AI_TRADE_LIMIT, type AiErrorCode, type InsightsResponse, type InsightSectionKey, type Insights } from "@/lib/ai-insights"
 import { cn } from "@/lib/utils"
 
 const SECTIONS: { key: InsightSectionKey; title: string; description: string; icon: IconComponent }[] = [
@@ -61,6 +61,24 @@ function useSecondsUntil(iso: string | null) {
     return () => clearInterval(id)
   }, [iso, calc])
   return left
+}
+
+/** Small ring that fills as the cooldown runs out. */
+function CooldownRing({ secondsLeft }: { secondsLeft: number }) {
+  const total = AI_COOLDOWN_MS / 1000
+  const r = 6.5
+  const c = 2 * Math.PI * r
+  const done = Math.min(1, Math.max(0, (total - secondsLeft) / total))
+  return (
+    <svg viewBox="0 0 16 16" className="size-4 -rotate-90" aria-hidden>
+      <circle cx="8" cy="8" r={r} fill="none" stroke="currentColor" strokeOpacity={0.2} strokeWidth="2" />
+      <circle
+        cx="8" cy="8" r={r} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+        strokeDasharray={c} strokeDashoffset={c * (1 - done)}
+        className="text-brand motion-safe:transition-[stroke-dashoffset] motion-safe:duration-1000 motion-safe:ease-linear"
+      />
+    </svg>
+  )
 }
 
 function MetalButton({ children, onClick, disabled }: { children: React.ReactNode; onClick: () => void; disabled?: boolean }) {
@@ -125,11 +143,11 @@ function InsightsInner() {
       </Link>
     </Button>
   )
-  const buttonLabel = cooldown > 0 ? `Wait ${cooldown}s` : insights ? "Regenerate" : "Generate insights"
+  const buttonLabel = cooldown > 0 ? `Ready in ${cooldown}s` : insights ? "Regenerate" : "Generate insights"
   const button = (
     <MetalButton onClick={generate} disabled={generating || loadingSaved || cooldown > 0}>
-      <Sparkles className="size-4" />
-      {generating ? "Analysing…" : buttonLabel}
+      {cooldown > 0 && !generating ? <CooldownRing secondsLeft={cooldown} /> : <Sparkles className="size-4" />}
+      <span className="tabular">{generating ? "Analysing…" : buttonLabel}</span>
     </MetalButton>
   )
 
