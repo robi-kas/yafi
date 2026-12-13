@@ -414,7 +414,7 @@ function DashboardInner() {
         </Panel>
 
         {/* Calculator */}
-        <div className="lg:col-span-3">
+        <div className="min-w-0 lg:col-span-3">
           <PositionSizeCalculator initialBalance={balance} />
         </div>
       </div>

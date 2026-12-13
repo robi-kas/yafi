@@ -239,6 +239,7 @@ export function PositionSizeCalculator({ initialBalance: rawBalance }: RiskCalcu
   const stopErr = useFieldError()
 
   // Sliding tabs pill for risk mode
+  const barRef = useRef<HTMLDivElement>(null)
   const pillRef = useRef<HTMLSpanElement>(null)
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
   const firstMove = useRef(true)
@@ -280,7 +281,13 @@ export function PositionSizeCalculator({ initialBalance: rawBalance }: RiskCalcu
     firstMove.current = false
     const onResize = () => moveTo(false)
     window.addEventListener("resize", onResize)
-    return () => window.removeEventListener("resize", onResize)
+    const bar = barRef.current
+    const ro = bar && typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => moveTo(false)) : null
+    if (bar && ro) ro.observe(bar)
+    return () => {
+      window.removeEventListener("resize", onResize)
+      ro?.disconnect()
+    }
   }, [riskMode])
 
   const closeSymMenu = () => {
@@ -348,21 +355,22 @@ export function PositionSizeCalculator({ initialBalance: rawBalance }: RiskCalcu
     const usdPerPoint = usdPerPointPerLot(inst.symbol, refPrice, inst.market)
     const usdPerUnit = inst.pipSize * usdPerPoint
 
-    let slUnits = Number.isFinite(pipsNum) && pipsNum > 0 ? pipsNum : 0
-    let tpUnits = slUnits * (Number.isFinite(targetRR) && targetRR > 0 ? targetRR : 0)
+    let slUnits = 0
+    let tpUnits = 0
 
-    if (stopMode === "price" && entryPrice && stopLossPrice) {
+    if (stopMode === "price") {
       const entry = parseFloat(entryPrice)
       const sl = parseFloat(stopLossPrice)
-      if (!Number.isNaN(entry) && !Number.isNaN(sl)) {
+      if (!Number.isNaN(entry) && !Number.isNaN(sl) && entry > 0 && sl > 0 && entry !== sl) {
         slUnits = Math.abs(entry - sl) / inst.pipSize
-        if (takeProfitPrice) {
-          const tp = parseFloat(takeProfitPrice)
-          tpUnits = !Number.isNaN(tp) ? Math.abs(tp - entry) / inst.pipSize : 0
-        } else {
-          tpUnits = 0
+        const tp = parseFloat(takeProfitPrice)
+        if (!Number.isNaN(tp) && tp > 0) {
+          tpUnits = Math.abs(tp - entry) / inst.pipSize
         }
       }
+    } else {
+      slUnits = Number.isFinite(pipsNum) && pipsNum > 0 ? pipsNum : 0
+      tpUnits = slUnits * (Number.isFinite(targetRR) && targetRR > 0 ? targetRR : 0)
     }
 
     const lotSize = slUnits > 0 && usdPerUnit > 0 ? cashRisk / (slUnits * usdPerUnit) : 0
@@ -490,11 +498,11 @@ export function PositionSizeCalculator({ initialBalance: rawBalance }: RiskCalcu
           </div>
 
           {/* 2-Column Ticket Grid */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.12fr_1fr] lg:items-start">
+          <div className="grid min-w-0 grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-[1.12fr_1fr] lg:items-start lg:gap-6">
             {/* Left: Ticket Controls */}
-            <div className="space-y-4">
+            <div className="min-w-0 space-y-4">
               {/* Sliding Buy/Sell-style Side Pill for Risk Mode */}
-              <div className="t-tabs" role="tablist" aria-label="Risk commitment mode">
+              <div className="t-tabs" role="tablist" aria-label="Risk commitment mode" ref={barRef}>
                 <span className="t-tabs-pill" aria-hidden="true" ref={pillRef} />
                 {(["percent", "fixed"] as const).map((m, i) => (
                   <button
@@ -629,7 +637,7 @@ export function PositionSizeCalculator({ initialBalance: rawBalance }: RiskCalcu
                 </div>
 
                 {riskMode === "percent" && (
-                  <div className="flex flex-wrap items-center justify-end gap-1 -mt-2 pb-1">
+                  <div className="flex flex-wrap items-center justify-end gap-1 pb-0.5">
                     {RISK_PRESETS.map((p) => (
                       <button
                         key={p}
@@ -744,9 +752,9 @@ export function PositionSizeCalculator({ initialBalance: rawBalance }: RiskCalcu
                           <p className="t-error-msg" aria-live="polite">Enter stop distance &gt; 0</p>
                         </div>
 
-                        <div className="ord-field -mt-2">
+                        <div className="ord-field">
                           <span className="ord-field-label text-muted-foreground">Target R:R</span>
-                          <div className="flex w-[156px] gap-1 max-[480px]:w-[136px]">
+                          <div className="flex w-[clamp(132px,42vw,168px)] gap-1 sm:w-[160px]">
                             {RR_PRESETS.map((r) => (
                               <button
                                 key={r}
@@ -807,7 +815,7 @@ export function PositionSizeCalculator({ initialBalance: rawBalance }: RiskCalcu
                           </div>
                           <p className="t-error-msg" aria-live="polite">Enter valid Entry &amp; Stop Loss</p>
                         </div>
-                        <div className="ord-field -mt-2">
+                        <div className="ord-field">
                           <label className="ord-field-label text-profit" htmlFor="calc-tp">Take profit</label>
                           <div className="ord-box ord-price t-input">
                             <input
@@ -830,7 +838,7 @@ export function PositionSizeCalculator({ initialBalance: rawBalance }: RiskCalcu
             </div>
 
             {/* Right: Order-Ticket Execution Summary */}
-            <div className="flex flex-col justify-between gap-4 rounded-2xl border border-border/70 bg-background/50 p-5">
+            <div className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-border/70 bg-background/50 p-4 sm:p-5">
               <div className="space-y-3.5">
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="ord-total-label text-xs font-medium uppercase tracking-wider">Recommended size</span>
