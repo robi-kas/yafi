@@ -34,7 +34,7 @@ export function AnimatedNumber({
 
   return (
     <>
-      <span className="sr-only">{format(value)}</span>
+      <span className="sr-only select-none">{format(value)}</span>
       <motion.span aria-hidden>{text}</motion.span>
     </>
   )

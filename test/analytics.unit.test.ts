@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { rBucketKey, getExpectancy, getPerformanceByRMultiple } from '../lib/analytics'
+import { rBucketKey, getExpectancy, getPerformanceByRMultiple, getInsights, getAllMetrics } from '../lib/analytics'
 import { calculateMetrics } from '../lib/trading-metrics'
 
 const t = (o: any) => ({
@@ -62,5 +62,24 @@ describe('drawdown percent (MT5 relative drawdown)', () => {
     ] as any, 5000)
     expect(m.maxDrawdown).toBe(2500)
     expect(m.maxDrawdownPct).toBeCloseTo(33.33, 1)
+  })
+})
+
+describe('analytics insights and R coverage', () => {
+  it('tracks validRCount and flags incomplete stop-loss coverage', () => {
+    const sample = [
+      t({ symbol: 'EURUSD', profitLoss: 30, stopLoss: 0, rrAchieved: 0 }),
+      t({ symbol: 'EURUSD', profitLoss: 30, stopLoss: 0, rrAchieved: 0 }),
+      t({ symbol: 'GBPUSD', profitLoss: -10, stopLoss: 1.099, rrAchieved: -1 }),
+    ] as any[]
+    const metrics = getAllMetrics(sample)
+    expect(metrics.validRCount).toBe(1)
+    expect(metrics.netR).toBe(-1)
+    expect(metrics.expectancy).toBeCloseTo(50 / 3, 2)
+
+    const insights = getInsights(sample)
+    expect(insights.some(i => i.title === 'Positive Expectancy')).toBe(true)
+    expect(insights.some(i => i.title === 'Top Pair: EURUSD' && i.symbol === 'EURUSD')).toBe(true)
+    expect(insights.some(i => i.title === 'Incomplete Stop-Loss Data' && i.metric === '1/3 with SL')).toBe(true)
   })
 })

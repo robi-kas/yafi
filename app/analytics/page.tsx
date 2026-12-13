@@ -1,6 +1,7 @@
 "use client"
 
 import React, { useMemo, useState } from "react"
+import Link from "next/link"
 import { DashboardLayout } from "@/components/dashboard/dashboard-layout"
 import { AnimatedNumber } from "@/components/animated-number"
 import { ExportReportButton } from "@/components/analytics/export-report"
@@ -11,12 +12,12 @@ import {
   getWeekdayPerformance, getSessionPerformance, getHtfBiasAccuracy,
   getEntryModelPerformance, getSetupScoreAnalytics, getMistakeAnalysis,
   getEmotionalAnalytics, getEquityCurveData, getMonthlyPerformance,
-  getExpectancy, getRiskManagement, getInsights, getEnhancedTrades, getAllMetrics,
+  getExpectancy, getRiskManagement, getInsights, getEnhancedTrades, getAllMetrics, type Insight,
 } from "@/lib/analytics"
 import {
   TrendingUp, TrendingDown, Target, Zap, AlertTriangle, Info,
   BarChart3, Activity, Brain, Calendar, DollarSign, LineChart,
-  Sun, Star, Flame, ChevronDown, Trophy,
+  Sun, Star, Flame, ChevronDown, Trophy, Sparkles, ShieldCheck, ArrowRight,
 } from "@/components/icons"
 import type { IconComponent } from "@/components/icons"
 import {
@@ -24,7 +25,8 @@ import {
   Line, AreaChart, Area, Cell, ComposedChart,
 } from "recharts"
 import { Page, PageHeader, Panel, PanelHeader, PanelBody, StatCard, EmptyState, formatMoney, pnlTone } from "@/components/kit"
-import { SymbolWithLogo } from "@/components/symbol-logo"
+import { SymbolLogo, SymbolWithLogo } from "@/components/symbol-logo"
+import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { isClosedTrade } from "@/lib/trading-metrics"
 
@@ -45,16 +47,54 @@ function Tile({ label, value, sub, tone = "default" }: { label: string; value: R
   )
 }
 
-function InsightCard({ type, title, description }: { type: "positive" | "negative" | "neutral"; title: string; description: string }) {
+const INSIGHT_ICONS: Record<NonNullable<Insight["category"]>, IconComponent> = {
+  symbol: BarChart3,
+  timing: Calendar,
+  edge: Zap,
+  mistake: AlertTriangle,
+  risk: ShieldCheck,
+  streak: Flame,
+}
+
+function InsightCard({ type, title, description, category, metric, symbol }: Insight) {
   const style = {
-    positive: "border-profit/20 bg-profit/5 text-profit",
-    negative: "border-loss/20 bg-loss/5 text-loss",
-    neutral: "border-border bg-secondary/40 text-foreground",
+    positive: {
+      card: "border-profit/20 bg-profit/[0.04] hover:border-profit/35",
+      badge: "border-profit/25 bg-profit/10 text-profit",
+      icon: "bg-profit/10 text-profit",
+    },
+    negative: {
+      card: "border-loss/20 bg-loss/[0.04] hover:border-loss/35",
+      badge: "border-loss/25 bg-loss/10 text-loss",
+      icon: "bg-loss/10 text-loss",
+    },
+    neutral: {
+      card: "border-border bg-card/80 hover:border-foreground/20",
+      badge: "border-border bg-secondary text-muted-foreground",
+      icon: "bg-secondary text-muted-foreground",
+    },
   }[type]
+  const CatIcon = category ? INSIGHT_ICONS[category] : Info
   return (
-    <div className={cn("rounded-xl border p-4", style)}>
-      <p className="text-sm font-medium">{title}</p>
-      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{description}</p>
+    <div className={cn("flex flex-col justify-between gap-2.5 rounded-xl border p-4 transition-colors", style.card)}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          {symbol ? (
+            <SymbolLogo symbol={symbol} size="xs" ringClassName="ring-card" />
+          ) : (
+            <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-md", style.icon)}>
+              <CatIcon className="size-3.5" />
+            </span>
+          )}
+          <p className="truncate text-sm font-medium">{title}</p>
+        </div>
+        {metric && (
+          <span className={cn("shrink-0 rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold tabular", style.badge)}>
+            {metric}
+          </span>
+        )}
+      </div>
+      <p className="text-xs leading-relaxed text-muted-foreground">{description}</p>
     </div>
   )
 }
@@ -178,6 +218,7 @@ function AnalyticsInner() {
   // P&L, win rate and R figure on this page uses the same population.
   const trades = useMemo(() => allTrades.filter(isClosedTrade), [allTrades])
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
+  const [insightFilter, setInsightFilter] = useState<"all" | "positive" | "negative" | "neutral">("all")
   const toggle = (id: string) => setCollapsed(p => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n })
 
   const enhanced = useMemo(() => getEnhancedTrades(trades), [trades])
@@ -582,8 +623,22 @@ function AnalyticsInner() {
     }
   }
 
-  const expectancyPerTrade = m.avgWin * (m.winRate / 100) - m.avgLoss * ((100 - m.winRate) / 100)
+  const expectancyPerTrade = m.expectancy
   const recovery = performanceMetrics.maxDrawdown !== 0 ? m.totalPnl / Math.abs(performanceMetrics.maxDrawdown) : Infinity
+  const hasMeaningfulR = m.validRCount >= Math.max(3, Math.ceil(m.totalTrades * 0.25))
+  const payoffRatio = m.avgLoss > 0 ? `${(m.avgWin / m.avgLoss).toFixed(2)}×` : m.avgWin > 0 ? "∞" : "—"
+  const filteredInsights = useMemo(
+    () => (insightFilter === "all" ? insights : insights.filter(i => i.type === insightFilter)),
+    [insights, insightFilter],
+  )
+  const insightCounts = useMemo(
+    () => ({
+      positive: insights.filter(i => i.type === "positive").length,
+      negative: insights.filter(i => i.type === "negative").length,
+      neutral: insights.filter(i => i.type === "neutral").length,
+    }),
+    [insights],
+  )
 
   return (
     <Page>
@@ -617,23 +672,82 @@ function AnalyticsInner() {
           icon={Trophy}
           sub={`Avg win ${formatMoney(m.avgWin)} · Avg loss ${formatMoney(m.avgLoss)}`}
         />
-        <StatCard
-          label="Avg R per trade"
-          value={<AnimatedNumber value={m.avgRR} format={signedR} />}
-          tone={pnlTone(m.avgRR)}
-          icon={Activity}
-          sub={`Net ${m.netR >= 0 ? "+" : ""}${m.netR.toFixed(2)}R`}
-        />
+        {hasMeaningfulR ? (
+          <StatCard
+            label="Avg R per trade"
+            value={<AnimatedNumber value={m.avgRR} format={signedR} />}
+            tone={pnlTone(m.avgRR)}
+            icon={Activity}
+            sub={
+              m.validRCount < m.totalTrades
+                ? `Net ${m.netR >= 0 ? "+" : ""}${m.netR.toFixed(2)}R · ${m.validRCount}/${m.totalTrades} with SL`
+                : `Net ${m.netR >= 0 ? "+" : ""}${m.netR.toFixed(2)}R`
+            }
+          />
+        ) : (
+          <StatCard
+            label="Expectancy / trade"
+            value={m.totalTrades ? <AnimatedNumber value={m.expectancy} format={money} /> : "—"}
+            tone={m.totalTrades ? pnlTone(m.expectancy) : "default"}
+            icon={Activity}
+            sub={
+              m.validRCount > 0
+                ? `Payoff ${payoffRatio} · ${m.validRCount}/${m.totalTrades} with SL (${signedR(m.netR)})`
+                : `Payoff ${payoffRatio} · add SL to track R`
+            }
+          />
+        )}
       </div>
 
       {/* Insights */}
       {insights.length > 0 && (
-        <div className="mb-6">
-          <h2 className="mb-3 text-sm font-medium">Insights</h2>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {insights.map((ins, i) => <InsightCard key={i} {...ins} />)}
-          </div>
-        </div>
+        <Panel className="mb-6">
+          <PanelHeader
+            title="Performance insights"
+            description={`${insightCounts.positive} strength${insightCounts.positive === 1 ? "" : "es"} · ${insightCounts.negative} leak${insightCounts.negative === 1 ? "" : "s"} detected across ${m.totalTrades} closed trades`}
+            icon={Sparkles}
+            actions={
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap gap-1">
+                  {([
+                    { id: "all", label: `All (${insights.length})` },
+                    { id: "positive", label: `Strengths (${insightCounts.positive})` },
+                    { id: "negative", label: `Leaks (${insightCounts.negative})` },
+                    ...(insightCounts.neutral > 0 ? [{ id: "neutral" as const, label: `Notes (${insightCounts.neutral})` }] : []),
+                  ] as { id: "all" | "positive" | "negative" | "neutral"; label: string }[]).map(f => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setInsightFilter(f.id)}
+                      className={cn(
+                        "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                        insightFilter === f.id
+                          ? "border-brand/40 bg-brand-soft text-brand"
+                          : "border-border bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground",
+                      )}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+                <Button variant="outline" size="sm" asChild className="h-7 px-2.5 text-xs">
+                  <Link href="/insights">
+                    AI Coach <ArrowRight className="size-3.5" />
+                  </Link>
+                </Button>
+              </div>
+            }
+          />
+          <PanelBody>
+            {filteredInsights.length > 0 ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {filteredInsights.map((ins, i) => <InsightCard key={`${ins.title}-${i}`} {...ins} />)}
+              </div>
+            ) : (
+              <p className="py-4 text-center text-xs text-muted-foreground">No insights in this filter.</p>
+            )}
+          </PanelBody>
+        </Panel>
       )}
 
       {/* Sections */}
@@ -682,9 +796,15 @@ function AnalyticsInner() {
             <div>
               <p className="text-xs text-muted-foreground">Total net R</p>
               <p className={cn("mt-1 font-mono text-xl font-semibold tabular", toneClass(signTone(m.netR)))}>
-                <AnimatedNumber value={m.netR} format={signedR} />
+                {m.validRCount > 0 ? <AnimatedNumber value={m.netR} format={signedR} /> : "—"}
               </p>
-              <p className="mt-1 text-xs text-muted-foreground">Sum of every trade’s R multiple</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {m.validRCount === 0
+                  ? "Add stop losses to track R multiples"
+                  : m.validRCount < m.totalTrades
+                    ? `From ${m.validRCount} of ${m.totalTrades} trades with SL`
+                    : "Sum of every trade’s R multiple"}
+              </p>
             </div>
           </PanelBody>
         </Panel>

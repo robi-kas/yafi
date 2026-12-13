@@ -596,16 +596,36 @@ export interface Insight {
   type: "positive" | "negative" | "neutral"
   title: string
   description: string
+  category?: "symbol" | "timing" | "edge" | "mistake" | "risk" | "streak"
+  metric?: string
+  symbol?: string
 }
 
 export function getInsights(trades: Trade[]): Insight[] {
   const insights: Insight[] = []
   if (trades.length === 0) return insights
 
-  const { wins, losses, breakevens } = getWinLossCounts(trades)
+  const metrics = calculateMetrics(trades as any)
+  const { wins, losses, breakevens } = metrics
   const totalDecisive = wins + losses
-  const winRate = calculateWinRate(wins, losses)
+  const winRate = metrics.winRateExcludingBreakevens
 
+  // 1. Payoff ratio & expectancy (explains profitability even below 50% WR)
+  if (totalDecisive > 0) {
+    const ratio = metrics.averageLoser > 0 ? metrics.averageWinner / metrics.averageLoser : Infinity
+    const exp = metrics.expectancyPerClosed
+    insights.push({
+      type: exp >= 0 ? "positive" : "negative",
+      category: "edge",
+      title: exp >= 0 ? "Positive Expectancy" : "Negative Expectancy",
+      metric: `${exp >= 0 ? "+" : "-"}$${Math.abs(exp).toFixed(2)}/trade`,
+      description: Number.isFinite(ratio)
+        ? `Avg win ($${metrics.averageWinner.toFixed(2)}) is ${ratio.toFixed(2)}× your avg loss ($${metrics.averageLoser.toFixed(2)}) at ${winRate.toFixed(1)}% WR.`
+        : `${winRate.toFixed(1)}% win rate (${wins}W/${losses}L/${breakevens}BE) across ${trades.length} closed trades.`,
+    })
+  }
+
+  // 2. Symbols
   const symbols = getPerformanceBySymbol(trades)
   if (symbols.length > 0) {
     const best = symbols[0]
@@ -613,62 +633,59 @@ export function getInsights(trades: Trade[]): Insight[] {
     if (best.netPnl > 0) {
       insights.push({
         type: "positive",
-        title: "Best Performing Symbol",
-        description: `${best.symbol} with ${best.wins}W/${best.losses}L and $${best.netPnl.toFixed(2)} profit.`,
+        category: "symbol",
+        symbol: best.symbol,
+        title: `Top Pair: ${best.symbol}`,
+        metric: `+$${best.netPnl.toFixed(2)}`,
+        description: `${best.wins}W/${best.losses}L (${best.winRate.toFixed(0)}% WR) across ${best.totalTrades} trades.`,
       })
     }
-    if (worst.netPnl < 0) {
+    if (worst.netPnl < 0 && worst.symbol !== best.symbol) {
       insights.push({
         type: "negative",
-        title: "Worst Performing Symbol",
-        description: `${worst.symbol} with ${worst.wins}W/${worst.losses}L and $${Math.abs(worst.netPnl).toFixed(2)} loss.`,
+        category: "symbol",
+        symbol: worst.symbol,
+        title: `Biggest Drag: ${worst.symbol}`,
+        metric: `-$${Math.abs(worst.netPnl).toFixed(2)}`,
+        description: `${worst.wins}W/${worst.losses}L (${worst.winRate.toFixed(0)}% WR) across ${worst.totalTrades} trades.`,
       })
     }
   }
 
+  // 3. Weekdays
   const days = getWeekdayPerformance(trades)
-  const bestDay = [...days].filter(d => d.trades > 0).sort((a, b) => b.netPnl - a.netPnl)[0]
-  const worstDay = [...days].filter(d => d.trades > 0).sort((a, b) => a.netPnl - b.netPnl)[0]
+  const activeDays = days.filter(d => d.trades > 0)
+  const bestDay = [...activeDays].sort((a, b) => b.netPnl - a.netPnl)[0]
+  const worstDay = [...activeDays].sort((a, b) => a.netPnl - b.netPnl)[0]
   if (bestDay) {
     insights.push({
       type: bestDay.netPnl >= 0 ? "positive" : "negative",
-      title: "Best Trading Day",
-      description: `${bestDay.day} with ${bestDay.wins}W/${bestDay.losses}L and $${bestDay.netPnl.toFixed(2)}.`,
+      category: "timing",
+      title: `Best Day: ${bestDay.day}`,
+      metric: `${bestDay.netPnl >= 0 ? "+" : "-"}$${Math.abs(bestDay.netPnl).toFixed(2)}`,
+      description: `${bestDay.wins}W/${bestDay.losses}L (${bestDay.winRate.toFixed(0)}% WR) across ${bestDay.trades} trades.`,
     })
   }
-  if (worstDay && worstDay.day !== bestDay?.day) {
+  if (worstDay && worstDay.day !== bestDay?.day && worstDay.netPnl < 0) {
     insights.push({
-      type: worstDay.netPnl < 0 ? "negative" : "positive",
-      title: "Worst Trading Day",
-      description: `${worstDay.day} with ${worstDay.wins}W/${worstDay.losses}L and $${worstDay.netPnl.toFixed(2)}.`,
+      type: "negative",
+      category: "timing",
+      title: `Weakest Day: ${worstDay.day}`,
+      metric: `-$${Math.abs(worstDay.netPnl).toFixed(2)}`,
+      description: `${worstDay.wins}W/${worstDay.losses}L (${worstDay.winRate.toFixed(0)}% WR) across ${worstDay.trades} trades.`,
     })
   }
 
-  const mistakes = getMistakeAnalysis(trades)
-  if (mistakes.length > 0) {
-    const mostCostly = [...mistakes].sort((a, b) => a.netPnl - b.netPnl)[0]
-    if (mostCostly.netPnl < 0) {
-      insights.push({
-        type: "negative",
-        title: "Most Costly Mistake",
-        description: `${mostCostly.mistake} — cost $${Math.abs(mostCostly.netPnl).toFixed(2)} across ${mostCostly.frequency} trades.`,
-      })
-    }
-    const mostCommon = mistakes[0]
-    insights.push({
-      type: "neutral",
-      title: "Most Common Mistake",
-      description: `${mostCommon.mistake} appeared in ${mostCommon.frequency} trade(s).`,
-    })
-  }
-
+  // 4. Sessions & entry models
   const sessions = getSessionPerformance(trades)
   if (sessions.length > 0) {
     const bestSession = [...sessions].sort((a, b) => b.netPnl - a.netPnl)[0]
     insights.push({
       type: bestSession.netPnl >= 0 ? "positive" : "negative",
-      title: "Best Session",
-      description: `${bestSession.session} session with ${bestSession.trades} trade(s) and $${bestSession.netPnl.toFixed(2)}.`,
+      category: "timing",
+      title: `Best Session: ${bestSession.session}`,
+      metric: `${bestSession.netPnl >= 0 ? "+" : "-"}$${Math.abs(bestSession.netPnl).toFixed(2)}`,
+      description: `${bestSession.winRate.toFixed(0)}% win rate over ${bestSession.trades} trade(s).`,
     })
   }
 
@@ -676,35 +693,83 @@ export function getInsights(trades: Trade[]): Insight[] {
   if (models.length > 0) {
     const bestModel = models[0]
     insights.push({
-      type: "positive",
-      title: "Most Profitable Setup",
-      description: `${bestModel.model} — ${bestModel.winRate.toFixed(1)}% win rate, $${bestModel.netPnl.toFixed(2)} profit.`,
+      type: bestModel.netPnl >= 0 ? "positive" : "negative",
+      category: "edge",
+      title: `Top Model: ${bestModel.model}`,
+      metric: `${bestModel.winRate.toFixed(0)}% WR`,
+      description: `${bestModel.netPnl >= 0 ? "+" : "-"}$${Math.abs(bestModel.netPnl).toFixed(2)} across ${bestModel.trades} trades.`,
     })
   }
 
-  if (totalDecisive > 0) {
+  // 5. Streaks
+  if (totalDecisive >= 3) {
+    const ordered = [...trades].sort((a, b) => new Date(a.entryTime).getTime() - new Date(b.entryTime).getTime())
+    let maxW = 0, maxL = 0, curType: "win" | "loss" | null = null, curLen = 0
+    for (const tr of ordered) {
+      const r = calcResult(tr)
+      if (r !== "win" && r !== "loss") continue
+      if (r === curType) curLen++
+      else { curType = r; curLen = 1 }
+      if (r === "win") maxW = Math.max(maxW, curLen)
+      else maxL = Math.max(maxL, curLen)
+    }
+    if (curType) {
+      insights.push({
+        type: curType === "win" ? "positive" : maxL >= 4 ? "negative" : "neutral",
+        category: "streak",
+        title: curType === "win" ? `${curLen}-Trade Win Streak` : `${curLen}-Trade Loss Streak`,
+        metric: `Max ${maxW}W / ${maxL}L`,
+        description: `Currently on ${curLen} consecutive ${curType === "win" ? "wins" : "losses"}. Longest run: ${maxW}W, ${maxL}L.`,
+      })
+    }
+  }
+
+  // 6. Mistakes
+  const mistakes = getMistakeAnalysis(trades)
+  if (mistakes.length > 0) {
+    const mostCostly = [...mistakes].sort((a, b) => a.netPnl - b.netPnl)[0]
+    if (mostCostly.netPnl < 0) {
+      insights.push({
+        type: "negative",
+        category: "mistake",
+        title: `Costliest Mistake: ${mostCostly.mistake}`,
+        metric: `-$${Math.abs(mostCostly.netPnl).toFixed(2)}`,
+        description: `Repeated ${mostCostly.frequency} time(s) — cutting this alone lifts net P&L.`,
+      })
+    }
+  }
+
+  // 7. Stop-loss / R coverage notice
+  if (trades.length >= 3 && metrics.validRCount < trades.length) {
     insights.push({
-      type: winRate >= 50 ? "positive" : "negative",
-      title: "Overall Win Rate",
-      description: `${winRate.toFixed(1)}% (${wins}W/${losses}L/${breakevens}BE) across ${trades.length} trade(s).`,
+      type: "neutral",
+      category: "risk",
+      title: "Incomplete Stop-Loss Data",
+      metric: `${metrics.validRCount}/${trades.length} with SL`,
+      description: `Only ${metrics.validRCount} of ${trades.length} trades have a Stop Loss or achieved R, so R-multiples only reflect those trades.`,
     })
   }
 
+  // 8. Best & worst single trade
   const pls = trades.map(t => t.profitLoss || 0)
   const largestWin = pls.length > 0 ? Math.max(...pls) : 0
   const largestLoss = pls.length > 0 ? Math.min(...pls) : 0
   if (largestWin > 0) {
     insights.push({
       type: "positive",
-      title: "Highest RR Trade",
-      description: `Best single trade: +$${largestWin.toFixed(2)}.`,
+      category: "risk",
+      title: "Best Single Trade",
+      metric: `+$${largestWin.toFixed(2)}`,
+      description: `Largest winning trade out of ${trades.length} closed positions.`,
     })
   }
   if (largestLoss < 0) {
     insights.push({
       type: "negative",
+      category: "risk",
       title: "Largest Loss",
-      description: `Worst single trade: -$${Math.abs(largestLoss).toFixed(2)}.`,
+      metric: `-$${Math.abs(largestLoss).toFixed(2)}`,
+      description: `Worst single drawdown trade — check if position size exceeded plan.`,
     })
   }
 
@@ -723,20 +788,23 @@ export function getAllMetrics(trades: Trade[]): {
   avgLoss: number
   avgRR: number
   netR: number
+  validRCount: number
+  expectancy: number
 } {
-  const { wins, losses, breakevens } = getWinLossCounts(trades)
-  const totalPnl = trades.reduce((s, t) => s + (t.profitLoss || 0), 0)
+  const m = calculateMetrics(trades as any)
   return {
-    totalTrades: trades.length,
-    wins,
-    losses,
-    breakeven: breakevens,
-    winRate: calculateWinRate(wins, losses),
-    totalPnl,
-    profitFactor: calculateProfitFactor(trades),
-    avgWin: calculateAvgWin(trades),
-    avgLoss: calculateAvgLoss(trades),
-    avgRR: calculateAvgRR(trades),
-    netR: calculateNetR(trades),
+    totalTrades: m.totalTrades,
+    wins: m.wins,
+    losses: m.losses,
+    breakeven: m.breakevens,
+    winRate: m.winRateExcludingBreakevens,
+    totalPnl: m.netPnl,
+    profitFactor: m.profitFactor,
+    avgWin: m.averageWinner,
+    avgLoss: m.averageLoser,
+    avgRR: m.expectancyInR,
+    netR: m.totalR,
+    validRCount: m.validRCount,
+    expectancy: m.expectancyPerClosed,
   }
 }
