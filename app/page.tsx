@@ -2,16 +2,24 @@
 
 import React, { useMemo, useState } from "react"
 import Link from "next/link"
+import { useTheme } from "next-themes"
+import { BorderBeam } from "border-beam"
 import { DashboardLayout } from "@/components/dashboard/dashboard-layout"
 import { useDashboard, Trade, Account } from "@/context/dashboard-context"
+import { AnimatedNumber } from "@/components/animated-number"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { PositionSizeCalculator } from "@/components/dashboard/risk-calculator"
-import { EquityCurveChart } from "@/components/dashboard/trading-charts"
+import {
+  EvilClippedEquityChart,
+  EvilHatchedPnlBarChart,
+  EvilOutcomeDonutChart,
+  EvilEdgeRadarChart,
+} from "@/components/dashboard/evil-charts"
 import BounceLoader from "@/components/ui/bounce-loader"
-import { SymbolWithLogo } from "@/components/symbol-logo"
+import { SymbolLogo, SymbolWithLogo } from "@/components/symbol-logo"
 import {
   Page,
   PageHeader,
@@ -39,8 +47,11 @@ import {
   Trash2,
   ArrowRight,
   LineChart,
+  BarChart3,
+  Sparkles,
+  Activity,
 } from "@/components/icons"
-import { calculateMetrics, calcResult } from "@/lib/trading-metrics"
+import { calculateMetrics, calcResult, isClosedTrade } from "@/lib/trading-metrics"
 import { useCurrentUser } from "@/hooks/use-current-user"
 import { cn } from "@/lib/utils"
 
@@ -53,12 +64,16 @@ function strategyName(t: Trade) {
   return typeof t.strategy === "string" ? t.strategy : (t.strategy as any)?.name || ""
 }
 
+type EquityRange = "10" | "30" | "90" | "all"
+
 function DashboardInner() {
   const { trades, accounts, performanceMetrics, updateMetrics, updateAccount, deleteAccount, addAccount, addNotification, isLoading } =
     useDashboard()
+  const { resolvedTheme } = useTheme()
   const user = useCurrentUser()
   const name = (user?.user_metadata?.full_name as string | undefined) || user?.email?.split("@")[0] || ""
 
+  const [eqRange, setEqRange] = useState<EquityRange>("all")
   const [accountDialog, setAccountDialog] = useState<{ mode: "add" | "edit"; account?: Account } | null>(null)
   const [form, setForm] = useState({ name: "", broker: "", balance: "" })
 
@@ -77,29 +92,38 @@ function DashboardInner() {
   )
 
   const highlights = useMemo(() => {
+    const closed = trades.filter(isClosedTrade)
     const byStrategy: Record<string, { pnl: number; n: number; wins: number }> = {}
-    for (const t of trades) {
+    const bySymbol: Record<string, { pnl: number; n: number }> = {}
+    for (const t of closed) {
       const s = strategyName(t)
-      if (!s) continue
-      byStrategy[s] ??= { pnl: 0, n: 0, wins: 0 }
-      byStrategy[s].pnl += t.profitLoss || 0
-      byStrategy[s].n++
-      if (calcResult(t) === "win") byStrategy[s].wins++
+      if (s) {
+        byStrategy[s] ??= { pnl: 0, n: 0, wins: 0 }
+        byStrategy[s].pnl += t.profitLoss || 0
+        byStrategy[s].n++
+        if (calcResult(t) === "win") byStrategy[s].wins++
+      }
+      if (t.symbol) {
+        bySymbol[t.symbol] ??= { pnl: 0, n: 0 }
+        bySymbol[t.symbol].pnl += t.profitLoss || 0
+        bySymbol[t.symbol].n++
+      }
     }
     const best = Object.entries(byStrategy).sort((a, b) => b[1].pnl - a[1].pnl)[0]
+    const topPair = Object.entries(bySymbol).sort((a, b) => b[1].pnl - a[1].pnl)[0]
 
-    // Current streak, newest trade first, ignoring breakevens.
+    // Current streak, newest closed trade first, ignoring breakevens.
     let streak = 0
     let streakKind: "win" | "loss" | null = null
-    for (const t of recent.length ? [...trades].sort((a, b) => new Date(b.entryTime).getTime() - new Date(a.entryTime).getTime()) : []) {
+    for (const t of [...closed].sort((a, b) => new Date(b.entryTime).getTime() - new Date(a.entryTime).getTime())) {
       const r = calcResult(t)
       if (r === "breakeven") continue
       if (!streakKind) streakKind = r
       if (r !== streakKind) break
       streak++
     }
-    return { best, streak, streakKind }
-  }, [trades, recent])
+    return { best, topPair, streak, streakKind }
+  }, [trades])
 
   const balance = performanceMetrics.netBalance
   const roi = performanceMetrics.roi || 0
@@ -132,6 +156,18 @@ function DashboardInner() {
 
   if (isLoading) return <BounceLoader />
 
+  const moneyFmt = (n: number) => formatMoney(n, { sign: true })
+  const netCard = (
+    <StatCard
+      label="Net P&L"
+      value={<AnimatedNumber value={m.netPnl} format={moneyFmt} />}
+      tone={pnlTone(m.netPnl)}
+      icon={m.netPnl >= 0 ? TrendingUp : TrendingDown}
+      sub={`${m.closedTrades} closed trades · ${roi >= 0 ? "+" : ""}${roi.toFixed(1)}% return`}
+      className={m.netPnl > 0 ? "border-transparent h-full" : "h-full"}
+    />
+  )
+
   return (
     <Page>
       <PageHeader
@@ -142,8 +178,13 @@ function DashboardInner() {
             <Button variant="outline" size="sm" onClick={updateMetrics}>
               <RefreshCw /> Refresh
             </Button>
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/insights">
+                <Sparkles className="text-brand" /> AI Coach
+              </Link>
+            </Button>
             <Button size="sm" asChild>
-              <Link href="/journal">
+              <Link href="/journal?new=1">
                 <Plus /> Log trade
               </Link>
             </Button>
@@ -153,16 +194,14 @@ function DashboardInner() {
 
       {/* KPIs */}
       <div className="mb-4 grid grid-cols-2 gap-3 md:mb-6 md:gap-4 xl:grid-cols-4">
-        <StatCard
-          label="Net P&L"
-          value={formatMoney(m.netPnl, { sign: true })}
-          tone={pnlTone(m.netPnl)}
-          icon={m.netPnl >= 0 ? TrendingUp : TrendingDown}
-          sub={`${m.closedTrades} closed trades · ${roi >= 0 ? "+" : ""}${roi.toFixed(1)}% return`}
-        />
+        {m.netPnl > 0 ? (
+          <BorderBeam size="md" colorVariant="forest" theme={resolvedTheme === "light" ? "light" : "dark"} strength={0.65}>
+            {netCard}
+          </BorderBeam>
+        ) : netCard}
         <StatCard
           label="Win rate"
-          value={`${winRate.toFixed(1)}%`}
+          value={<AnimatedNumber value={winRate} format={n => `${n.toFixed(1)}%`} />}
           icon={Target}
           sub={`${m.wins} wins · ${m.losses} losses · ${m.breakevens} BE`}
         >
@@ -173,14 +212,14 @@ function DashboardInner() {
         </StatCard>
         <StatCard
           label="Profit factor"
-          value={m.profitFactor ? (Number.isFinite(m.profitFactor) ? m.profitFactor.toFixed(2) : "∞") : "—"}
+          value={m.profitFactor ? (Number.isFinite(m.profitFactor) ? <AnimatedNumber value={m.profitFactor} format={n => n.toFixed(2)} /> : "∞") : "—"}
           tone={m.profitFactor >= 1 ? "profit" : m.profitFactor > 0 ? "loss" : "default"}
           icon={Trophy}
           sub={`Avg win ${formatMoney(m.averageWinner)} · Avg loss ${formatMoney(Math.abs(m.averageLoser))}`}
         />
         <StatCard
           label="Expectancy / trade"
-          value={formatMoney(m.expectancyPerClosed, { sign: true })}
+          value={<AnimatedNumber value={m.expectancyPerClosed} format={moneyFmt} />}
           tone={pnlTone(m.expectancyPerClosed)}
           icon={LineChart}
           sub={`Max drawdown ${formatMoney(Math.abs(m.maxDrawdown))}${m.maxDrawdownPct > 0 ? ` (${m.maxDrawdownPct.toFixed(1)}%)` : ""}`}
@@ -188,24 +227,47 @@ function DashboardInner() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:gap-6 lg:grid-cols-3">
-        {/* Equity */}
+        {/* Equity (EvilCharts Clipped Area) */}
         <Panel className="lg:col-span-2">
           <PanelHeader
             title="Equity curve"
-            description="Balance after each trade"
+            description="Hover to scrub your balance over time"
+            icon={LineChart}
             actions={
-              <div className="text-right">
-                <div className="font-mono text-lg font-semibold tabular">{formatMoney(balance)}</div>
-                <div className={cn("text-xs tabular", roi >= 0 ? "text-profit" : "text-loss")}>
-                  {roi >= 0 ? "+" : ""}
-                  {roi.toFixed(2)}% all time
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex rounded-lg border border-border bg-background/60 p-0.5">
+                  {([
+                    { id: "10", label: "10T" },
+                    { id: "30", label: "30T" },
+                    { id: "90", label: "90T" },
+                    { id: "all", label: "All" },
+                  ] as { id: EquityRange; label: string }[]).map(r => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => setEqRange(r.id)}
+                      className={cn(
+                        "rounded-md px-2 py-0.5 font-mono text-[11px] font-medium transition-colors",
+                        eqRange === r.id ? "bg-brand-soft text-brand" : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {r.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="text-right">
+                  <div className="font-mono text-base font-semibold tabular">{formatMoney(balance)}</div>
+                  <div className={cn("text-[11px] tabular", roi >= 0 ? "text-profit" : "text-loss")}>
+                    {roi >= 0 ? "+" : ""}
+                    {roi.toFixed(2)}% all time
+                  </div>
                 </div>
               </div>
             }
           />
           <PanelBody className="pt-3">
             {trades.length ? (
-              <EquityCurveChart height={280} />
+              <EvilClippedEquityChart height={255} range={eqRange} />
             ) : (
               <EmptyState
                 icon={LineChart}
@@ -284,6 +346,28 @@ function DashboardInner() {
           </PanelBody>
         </Panel>
 
+        {/* EvilCharts Row: Hatched P&L Bars, Outcome Donut, Glowing Edge Radar */}
+        <Panel>
+          <PanelHeader title="Recent P&L" description="Hatched daily performance" icon={BarChart3} />
+          <PanelBody className="pt-3">
+            <EvilHatchedPnlBarChart height={220} />
+          </PanelBody>
+        </Panel>
+
+        <Panel>
+          <PanelHeader title="Outcome split" description="Wins, losses & breakevens" icon={Target} />
+          <PanelBody className="pt-3">
+            <EvilOutcomeDonutChart height={220} />
+          </PanelBody>
+        </Panel>
+
+        <Panel>
+          <PanelHeader title="Edge profile" description="5-axis performance balance" icon={Activity} />
+          <PanelBody className="pt-3">
+            <EvilEdgeRadarChart height={220} />
+          </PanelBody>
+        </Panel>
+
         {/* Recent trades */}
         <Panel className="lg:col-span-2">
           <PanelHeader
@@ -342,7 +426,7 @@ function DashboardInner() {
                 description="Log your first trade or import your history to get started."
                 action={
                   <Button size="sm" asChild>
-                    <Link href="/journal">
+                    <Link href="/journal?new=1">
                       <Plus /> Log trade
                     </Link>
                   </Button>
@@ -363,6 +447,17 @@ function DashboardInner() {
                 sub: highlights.best ? `${formatMoney(highlights.best[1].pnl, { sign: true })} · ${highlights.best[1].n} trades` : "",
                 tone: highlights.best ? pnlTone(highlights.best[1].pnl) : "default",
               },
+              {
+                label: "Top pair",
+                value: highlights.topPair ? (
+                  <span className="inline-flex items-center justify-end gap-1.5">
+                    <SymbolLogo symbol={highlights.topPair[0]} size="xs" />
+                    <span>{highlights.topPair[0]}</span>
+                  </span>
+                ) : "—",
+                sub: highlights.topPair ? `${formatMoney(highlights.topPair[1].pnl, { sign: true })} · ${highlights.topPair[1].n} trades` : "",
+                tone: highlights.topPair ? pnlTone(highlights.topPair[1].pnl) : "default",
+              },
               { label: "Largest win", value: formatMoney(m.largestWinner, { sign: true }), tone: m.largestWinner > 0 ? "profit" : "default" },
               { label: "Largest loss", value: formatMoney(m.largestLoser, { sign: true }), tone: m.largestLoser < 0 ? "loss" : "default" },
               {
@@ -376,7 +471,7 @@ function DashboardInner() {
               <div key={row.label} className="flex items-center justify-between gap-3 rounded-md px-1 py-2">
                 <span className="text-sm text-muted-foreground">{row.label}</span>
                 <div className="min-w-0 text-right">
-                  <p
+                  <div
                     className={cn(
                       "truncate text-sm font-medium tabular",
                       row.tone === "profit" && "text-profit",
@@ -384,7 +479,7 @@ function DashboardInner() {
                     )}
                   >
                     {row.value}
-                  </p>
+                  </div>
                   {row.sub && <p className="truncate text-xs text-muted-foreground">{row.sub}</p>}
                 </div>
               </div>
