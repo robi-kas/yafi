@@ -109,6 +109,28 @@
   --mslider-dot: rgba(12, 13, 14, 0.20);
   --mslider-dot-on: rgba(255, 255, 255, 0.68);
   --mslider-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* transitions.dev Stock Price Chart tokens */
+  --digit-dur: 600ms;
+  --digit-exit-dur: 155ms;
+  --digit-enter-delay: 50ms;
+  --digit-stagger: 40ms;
+  --digit-distance: 0.52em;
+  --digit-exit-distance: 0.52em;
+  --digit-blur: max(0.067em, 0.171em - 2.1px);
+  --digit-lift: 0.125em;
+  --digit-start-scale: 0.7;
+  --digit-peak: 1.03;
+  --tabs-dur: 250ms;
+  --tabs-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --tabs-text-muted: var(--stage-muted);
+  --tabs-text-active: var(--stage-fg);
+  --tabs-bar-bg: rgba(0, 0, 0, 0.045);
+  --tabs-pill-bg: var(--stage-surface);
+  --chart-morph-dur: 400ms;
+  --spc-up: var(--profit);
+  --spc-down: var(--loss);
+  --spc-pill-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
 }
 
 .dark {
@@ -159,6 +181,11 @@
   --wallet-hover: rgba(255, 255, 255, 0.03);
   --mslider-dot: rgba(255, 255, 255, 0.18);
   --mslider-dot-on: rgba(6, 20, 2, 0.48);
+
+  /* Stock Price Chart dark overrides */
+  --tabs-bar-bg: rgba(255, 255, 255, 0.07);
+  --tabs-pill-bg: rgba(255, 255, 255, 0.14);
+  --spc-pill-shadow: none;
 }
 
 @layer base {
@@ -683,5 +710,273 @@
   .t-mslider-fill,
   .t-mslider-dots--on {
     transition: none !important;
+  }
+}
+
+/* ─── Stock Price Chart KPI Card (transitions.dev cSfAfHIUDZ6, adapted for YAFI) ─── */
+.spc-card {
+  --press-scale: 0.97;
+  --c: var(--spc-up);
+  width: 100%;
+  padding: 20px;
+  border-radius: 22px;
+  border: 1px solid var(--stage-border);
+  background: var(--stage-surface);
+  color: var(--stage-fg);
+  box-shadow: 0 8px 28px -8px rgba(0, 0, 0, 0.08), 0 1px 3px 0 rgba(0, 0, 0, 0.03);
+  display: flex;
+  flex-direction: column;
+  -webkit-font-smoothing: antialiased;
+}
+.spc-card.is-down {
+  --c: var(--spc-down);
+}
+.spc-card.is-neutral {
+  --c: var(--stage-muted);
+}
+.spc-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.spc-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.spc-name {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--stage-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.spc-meta,
+.spc-cap {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--stage-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.spc-badge {
+  flex: none;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 50px;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--c);
+  background: color-mix(in srgb, var(--c) 12%, transparent);
+  --ink: var(--c);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), inset 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent), inset 0 -1px 0 0 color-mix(in srgb, var(--ink) 10%, transparent);
+  transition: color var(--chart-morph-dur) var(--ease-smooth-out), background var(--chart-morph-dur) var(--ease-smooth-out);
+}
+.spc-price {
+  margin-top: 12px;
+  font-size: clamp(1.55rem, 2.1vw, 2.05rem);
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  white-space: nowrap;
+}
+.spc-cur {
+  opacity: 0.45;
+  margin-right: 1px;
+  font-weight: 500;
+}
+.spc-suf {
+  opacity: 0.55;
+  margin-left: 2px;
+  font-size: 0.65em;
+  font-weight: 500;
+}
+.spc-cap {
+  margin-top: 2px;
+  min-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.spc-chart {
+  position: relative;
+  margin: 14px 0 14px;
+  height: 92px;
+  touch-action: none;
+  cursor: crosshair;
+  color: var(--c);
+  transition: color var(--chart-morph-dur) var(--ease-smooth-out);
+}
+.spc-chart svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.spc-dot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 3px var(--stage-surface);
+  pointer-events: none;
+}
+
+.t-tabs {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 48px;
+  background: var(--tabs-bar-bg);
+}
+.t-tab {
+  position: relative;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  flex: 1;
+  height: 26px;
+  padding: 2px 8px;
+  color: var(--tabs-text-muted);
+  cursor: pointer;
+  border-radius: 48px;
+  z-index: 1;
+  transition: color var(--tabs-dur) var(--tabs-ease), transform var(--press-dur) var(--ease-smooth-out);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  user-select: none;
+}
+.t-tab:is(:active, .is-pressed) {
+  transform: scale(var(--press-scale));
+}
+.t-tab[aria-selected="true"] {
+  color: var(--tabs-text-active);
+}
+@media (hover: hover) and (pointer: fine) {
+  .t-tab:not([aria-selected="true"]):hover {
+    color: var(--tabs-text-active);
+  }
+}
+.t-tab:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--stage-surface), 0 0 0 4px var(--stage-accent);
+}
+.t-tabs-pill {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  height: 26px;
+  width: 0;
+  background: var(--tabs-pill-bg);
+  box-shadow: var(--spc-pill-shadow);
+  border-radius: 48px;
+  transform: translateX(0);
+  transition: transform var(--tabs-dur) var(--tabs-ease), width var(--tabs-dur) var(--tabs-ease);
+  z-index: 0;
+  pointer-events: none;
+}
+
+.t-digit-group {
+  display: inline-flex;
+  align-items: baseline;
+}
+.t-digit-slot {
+  position: relative;
+  display: inline-block;
+}
+.t-digit-old {
+  position: absolute;
+  inset: 0;
+  text-align: center;
+  pointer-events: none;
+}
+.t-digit {
+  display: inline-block;
+  will-change: transform, opacity, filter;
+}
+.t-digit-group.is-animating .t-digit {
+  animation: t-digit-in var(--digit-dur) linear both;
+  animation-delay: calc(var(--digit-stagger) * var(--digit-i, 0) + var(--digit-enter-delay));
+}
+.t-digit-group.is-animating .t-digit-old {
+  animation: t-digit-out var(--digit-exit-dur) linear both;
+  animation-delay: calc(var(--digit-stagger) * var(--digit-i, 0));
+}
+.t-digit-group.is-animating [data-stagger="1"] { --digit-i: 1; }
+.t-digit-group.is-animating [data-stagger="2"] { --digit-i: 2; }
+.t-digit-group.is-animating .t-digit[data-same] { animation: none; }
+
+@keyframes t-digit-in {
+  0%{transform:translateY(calc(var(--digit-distance) * 1 + var(--digit-lift) * 0)) scale(var(--digit-start-scale));opacity:0;filter:blur(calc(var(--digit-blur) * 1))}
+  5%{transform:translateY(calc(var(--digit-distance) * 0.941 + var(--digit-lift) * 0.216)) scale(var(--digit-start-scale));opacity:.059;filter:blur(calc(var(--digit-blur) * 1))}
+  10%{transform:translateY(calc(var(--digit-distance) * 0.755 + var(--digit-lift) * 0.648)) scale(var(--digit-start-scale));opacity:.245;filter:blur(calc(var(--digit-blur) * 1))}
+  15%{transform:translateY(calc(var(--digit-distance) * 0.475 + var(--digit-lift) * 0.972)) scale(var(--digit-start-scale));opacity:.525;filter:blur(calc(var(--digit-blur) * 1))}
+  20%{transform:translateY(calc(var(--digit-distance) * 0.206 + var(--digit-lift) * 0.792)) scale(calc(1 + (var(--digit-start-scale) - 1) * 0.792));opacity:.794;filter:blur(calc(var(--digit-blur) * 0.9))}
+  25%{transform:translateY(calc(var(--digit-distance) * 0.041 + var(--digit-lift) * 0.392)) scale(calc(1 + (var(--digit-start-scale) - 1) * 0.392));opacity:.959;filter:blur(calc(var(--digit-blur) * 0.75))}
+  30%{transform:translateY(calc(var(--digit-distance) * 0 + var(--digit-lift) * 0.033)) scale(calc(1 + (var(--digit-start-scale) - 1) * 0.033));opacity:1;filter:blur(calc(var(--digit-blur) * 0.6))}
+  35%{transform:translateY(calc(var(--digit-distance) * 0 + var(--digit-lift) * -0.194)) scale(calc(1 + (var(--digit-peak) - 1) * 0.711));opacity:1;filter:blur(calc(var(--digit-blur) * 0.45))}
+  40%{transform:translateY(calc(var(--digit-distance) * 0 + var(--digit-lift) * -0.272)) scale(calc(1 + (var(--digit-peak) - 1) * 0.997));opacity:1;filter:blur(calc(var(--digit-blur) * 0.3))}
+  45%{transform:translateY(calc(var(--digit-distance) * 0 + var(--digit-lift) * -0.238)) scale(calc(1 + (var(--digit-peak) - 1) * 0.87));opacity:1;filter:blur(calc(var(--digit-blur) * 0.15))}
+  50%{transform:translateY(calc(var(--digit-distance) * 0 + var(--digit-lift) * -0.146)) scale(calc(1 + (var(--digit-peak) - 1) * 0.535));opacity:1;filter:blur(calc(var(--digit-blur) * 0))}
+  55%{transform:translateY(calc(var(--digit-distance) * 0 + var(--digit-lift) * -0.05)) scale(calc(1 + (var(--digit-peak) - 1) * 0.183));opacity:1;filter:blur(calc(var(--digit-blur) * 0))}
+  60%{transform:translateY(calc(var(--digit-distance) * 0 + var(--digit-lift) * 0.019)) scale(calc(1 + (var(--digit-peak) - 1) * -0.069));opacity:1;filter:blur(calc(var(--digit-blur) * 0))}
+  65%{transform:translateY(calc(var(--digit-distance) * 0 + var(--digit-lift) * 0.05)) scale(calc(1 + (var(--digit-peak) - 1) * -0.185));opacity:1;filter:blur(calc(var(--digit-blur) * 0))}
+  70%{transform:translateY(calc(var(--digit-distance) * 0 + var(--digit-lift) * 0.051)) scale(calc(1 + (var(--digit-peak) - 1) * -0.187));opacity:1;filter:blur(calc(var(--digit-blur) * 0))}
+  75%{transform:translateY(calc(var(--digit-distance) * 0 + var(--digit-lift) * 0.035)) scale(calc(1 + (var(--digit-peak) - 1) * -0.128));opacity:1;filter:blur(calc(var(--digit-blur) * 0))}
+  80%{transform:translateY(calc(var(--digit-distance) * 0 + var(--digit-lift) * 0.016)) scale(calc(1 + (var(--digit-peak) - 1) * -0.057));opacity:1;filter:blur(calc(var(--digit-blur) * 0))}
+  85%{transform:translateY(calc(var(--digit-distance) * 0 + var(--digit-lift) * 0.002)) scale(calc(1 + (var(--digit-peak) - 1) * -0.007));opacity:1;filter:blur(calc(var(--digit-blur) * 0))}
+  90%{transform:translateY(calc(var(--digit-distance) * 0 + var(--digit-lift) * -0.004)) scale(calc(1 + (var(--digit-peak) - 1) * 0.013));opacity:1;filter:blur(calc(var(--digit-blur) * 0))}
+  95%{transform:translateY(calc(var(--digit-distance) * 0 + var(--digit-lift) * -0.003)) scale(calc(1 + (var(--digit-peak) - 1) * 0.011));opacity:1;filter:blur(calc(var(--digit-blur) * 0))}
+  100%{transform:translateY(calc(var(--digit-distance) * 0 + var(--digit-lift) * 0)) scale(1);opacity:1;filter:blur(calc(var(--digit-blur) * 0))}
+}
+@keyframes t-digit-out {
+  0%{transform:translateY(calc(var(--digit-exit-distance) * 0)) scale(calc(1 + (var(--digit-start-scale) - 1) * 0));opacity:1;filter:blur(calc(var(--digit-blur) * 0))}
+  10%{transform:translateY(calc(var(--digit-exit-distance) * -0.009)) scale(calc(1 + (var(--digit-start-scale) - 1) * 0.009));opacity:1;filter:blur(calc(var(--digit-blur) * 0.009))}
+  20%{transform:translateY(calc(var(--digit-exit-distance) * -0.042)) scale(calc(1 + (var(--digit-start-scale) - 1) * 0.042));opacity:1;filter:blur(calc(var(--digit-blur) * 0.042))}
+  30%{transform:translateY(calc(var(--digit-exit-distance) * -0.112)) scale(calc(1 + (var(--digit-start-scale) - 1) * 0.112));opacity:1;filter:blur(calc(var(--digit-blur) * 0.112))}
+  40%{transform:translateY(calc(var(--digit-exit-distance) * -0.252)) scale(calc(1 + (var(--digit-start-scale) - 1) * 0.252));opacity:1;filter:blur(calc(var(--digit-blur) * 0.252))}
+  50%{transform:translateY(calc(var(--digit-exit-distance) * -0.5)) scale(calc(1 + (var(--digit-start-scale) - 1) * 0.5));opacity:.833;filter:blur(calc(var(--digit-blur) * 0.5))}
+  60%{transform:translateY(calc(var(--digit-exit-distance) * -0.748)) scale(calc(1 + (var(--digit-start-scale) - 1) * 0.748));opacity:.42;filter:blur(calc(var(--digit-blur) * 0.748))}
+  70%{transform:translateY(calc(var(--digit-exit-distance) * -0.888)) scale(calc(1 + (var(--digit-start-scale) - 1) * 0.888));opacity:.187;filter:blur(calc(var(--digit-blur) * 0.888))}
+  80%{transform:translateY(calc(var(--digit-exit-distance) * -0.958)) scale(calc(1 + (var(--digit-start-scale) - 1) * 0.958));opacity:.069;filter:blur(calc(var(--digit-blur) * 0.958))}
+  90%{transform:translateY(calc(var(--digit-exit-distance) * -0.991)) scale(calc(1 + (var(--digit-start-scale) - 1) * 0.991));opacity:.015;filter:blur(calc(var(--digit-blur) * 0.991))}
+  100%{transform:translateY(calc(var(--digit-exit-distance) * -1)) scale(calc(1 + (var(--digit-start-scale) - 1) * 1));opacity:0;filter:blur(calc(var(--digit-blur) * 1))}
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-tabs-pill,
+  .t-tab,
+  .spc-badge,
+  .spc-chart {
+    transition: none !important;
+  }
+  .t-tab:is(:active, .is-pressed) {
+    transform: none;
+  }
+  .t-digit-group .t-digit {
+    animation: none !important;
+  }
+  .t-digit-group .t-digit-old {
+    display: none;
   }
 }

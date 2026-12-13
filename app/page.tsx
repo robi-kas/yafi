@@ -2,11 +2,8 @@
 
 import React, { useMemo, useState } from "react"
 import Link from "next/link"
-import { useTheme } from "next-themes"
-import { BorderBeam } from "border-beam"
 import { DashboardLayout } from "@/components/dashboard/dashboard-layout"
 import { useDashboard, Trade, Account } from "@/context/dashboard-context"
-import { AnimatedNumber } from "@/components/animated-number"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -18,6 +15,7 @@ import {
   EvilOutcomeDonutChart,
   EvilEdgeRadarChart,
 } from "@/components/dashboard/evil-charts"
+import { StockMetricCard, buildDashboardStockMetrics } from "@/components/dashboard/stock-metric-card"
 import BounceLoader from "@/components/ui/bounce-loader"
 import { WalletCardStack } from "@/components/accounts/wallet-card-stack"
 import { SymbolLogo, SymbolWithLogo } from "@/components/symbol-logo"
@@ -27,7 +25,6 @@ import {
   Panel,
   PanelHeader,
   PanelBody,
-  StatCard,
   EmptyState,
   ResultBadge,
   DirectionBadge,
@@ -42,10 +39,6 @@ import {
   Target,
   Trophy,
   Flame,
-  TrendingUp,
-  TrendingDown,
-  Edit2,
-  Trash2,
   ArrowRight,
   LineChart,
   BarChart3,
@@ -70,7 +63,6 @@ type EquityRange = "10" | "30" | "90" | "all"
 function DashboardInner() {
   const { trades, accounts, performanceMetrics, updateMetrics, updateAccount, deleteAccount, addAccount, addNotification, isLoading } =
     useDashboard()
-  const { resolvedTheme } = useTheme()
   const user = useCurrentUser()
   const name = (user?.user_metadata?.full_name as string | undefined) || user?.email?.split("@")[0] || ""
 
@@ -79,13 +71,10 @@ function DashboardInner() {
   const [form, setForm] = useState({ name: "", broker: "", balance: "" })
 
   const m = useMemo(() => calculateMetrics(trades as any, performanceMetrics.totalDeposit), [trades, performanceMetrics.totalDeposit])
-
-  // P&L per account, so each account card shows its own balance.
-  const pnlByAccount = useMemo(() => {
-    const map: Record<string, number> = {}
-    for (const t of trades) if (t.accountId) map[t.accountId] = (map[t.accountId] || 0) + (t.profitLoss || 0)
-    return map
-  }, [trades])
+  const kpiCards = useMemo(
+    () => buildDashboardStockMetrics(trades, performanceMetrics.totalDeposit, m),
+    [trades, performanceMetrics.totalDeposit, m]
+  )
 
   const recent = useMemo(
     () => [...trades].sort((a, b) => new Date(b.entryTime).getTime() - new Date(a.entryTime).getTime()).slice(0, 6),
@@ -128,8 +117,6 @@ function DashboardInner() {
 
   const balance = performanceMetrics.netBalance
   const roi = performanceMetrics.roi || 0
-  const decided = m.wins + m.losses
-  const winRate = decided ? (m.wins / decided) * 100 : 0
 
   const openAdd = () => {
     setForm({ name: "", broker: "", balance: "" })
@@ -157,18 +144,6 @@ function DashboardInner() {
 
   if (isLoading) return <BounceLoader />
 
-  const moneyFmt = (n: number) => formatMoney(n, { sign: true })
-  const netCard = (
-    <StatCard
-      label="Net P&L"
-      value={<AnimatedNumber value={m.netPnl} format={moneyFmt} />}
-      tone={pnlTone(m.netPnl)}
-      icon={m.netPnl >= 0 ? TrendingUp : TrendingDown}
-      sub={`${m.closedTrades} closed trades · ${roi >= 0 ? "+" : ""}${roi.toFixed(1)}% return`}
-      className={m.netPnl > 0 ? "border-transparent h-full" : "h-full"}
-    />
-  )
-
   return (
     <Page>
       <PageHeader
@@ -194,37 +169,11 @@ function DashboardInner() {
       />
 
       {/* KPIs */}
-      <div className="mb-4 grid grid-cols-2 gap-3 md:mb-6 md:gap-4 xl:grid-cols-4">
-        {m.netPnl > 0 ? (
-          <BorderBeam size="md" colorVariant="forest" theme={resolvedTheme === "light" ? "light" : "dark"} strength={0.65}>
-            {netCard}
-          </BorderBeam>
-        ) : netCard}
-        <StatCard
-          label="Win rate"
-          value={<AnimatedNumber value={winRate} format={n => `${n.toFixed(1)}%`} />}
-          icon={Target}
-          sub={`${m.wins} wins · ${m.losses} losses · ${m.breakevens} BE`}
-        >
-          <div className="mt-3 flex h-1.5 overflow-hidden rounded-full bg-secondary">
-            <div className="bg-profit" style={{ width: `${winRate}%` }} />
-            <div className="bg-loss/70" style={{ width: `${decided ? 100 - winRate : 0}%` }} />
-          </div>
-        </StatCard>
-        <StatCard
-          label="Profit factor"
-          value={m.profitFactor ? (Number.isFinite(m.profitFactor) ? <AnimatedNumber value={m.profitFactor} format={n => n.toFixed(2)} /> : "∞") : "—"}
-          tone={m.profitFactor >= 1 ? "profit" : m.profitFactor > 0 ? "loss" : "default"}
-          icon={Trophy}
-          sub={`Avg win ${formatMoney(m.averageWinner)} · Avg loss ${formatMoney(Math.abs(m.averageLoser))}`}
-        />
-        <StatCard
-          label="Expectancy / trade"
-          value={<AnimatedNumber value={m.expectancyPerClosed} format={moneyFmt} />}
-          tone={pnlTone(m.expectancyPerClosed)}
-          icon={LineChart}
-          sub={`Max drawdown ${formatMoney(Math.abs(m.maxDrawdown))}${m.maxDrawdownPct > 0 ? ` (${m.maxDrawdownPct.toFixed(1)}%)` : ""}`}
-        />
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 md:mb-6 md:gap-4 xl:grid-cols-4">
+        <StockMetricCard {...kpiCards.netPnl} />
+        <StockMetricCard {...kpiCards.winRate} />
+        <StockMetricCard {...kpiCards.expectancy} />
+        <StockMetricCard {...kpiCards.profitFactor} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:gap-6 lg:grid-cols-3">
