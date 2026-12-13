@@ -479,17 +479,9 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
 
       const updated = await storage.updateStrategy(id, updates as any)
 
-      // If name changed, update all trades referencing the old name
+      // Trades link via strategyId, so updating the strategy name in DB updates them too; sync local state cleanly.
       if (oldName && updates.name && updates.name !== oldName) {
-        const tradesToUpdate = trades.filter(t => t.strategy === oldName)
-        if (tradesToUpdate.length > 0) {
-          await Promise.all(tradesToUpdate.map(t =>
-            storage.updateTrade(t.id, { strategy: updates.name })
-          ))
-          // Refresh trades to sync UI
-          const tData = await storage.getTrades()
-          setTrades(tData as Trade[])
-        }
+        setTrades((prev: Trade[]) => prev.map((t: Trade) => (t.strategy === oldName ? { ...t, strategy: updates.name! } : t)))
       }
 
       setStrategies((prev: Strategy[]) => prev.map((s: Strategy) => s.id === id ? updated as any : s))

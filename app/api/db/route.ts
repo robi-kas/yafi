@@ -42,6 +42,27 @@ function jsonArr(v: any) {
     return v ? JSON.stringify(v) : null;
 }
 
+function formatStrategy(s: any) {
+    let markets: string[] = [];
+    if (Array.isArray(s.markets)) markets = s.markets;
+    else if (typeof s.markets === 'string' && s.markets) {
+        try {
+            const parsed = JSON.parse(s.markets);
+            if (Array.isArray(parsed)) markets = parsed;
+        } catch {
+            markets = [];
+        }
+    }
+    return { ...s, markets };
+}
+
+function optRisk(v: unknown): number | null | undefined {
+    if (v === undefined) return undefined;
+    if (v === null || v === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) && n > 0 ? n : null;
+}
+
 export async function GET(request: Request) {
     const userId = await getUserId();
     if (!userId) return unauthorized();
@@ -60,10 +81,7 @@ export async function GET(request: Request) {
             return NextResponse.json(formatted);
         } else if (type === 'strategies') {
             const strategies = await prisma.strategy.findMany({ where: { userId } });
-            return NextResponse.json(strategies.map(s => ({
-                ...s,
-                markets: s.markets ? JSON.parse(s.markets) : []
-            })));
+            return NextResponse.json(strategies.map(formatStrategy));
         } else if (type === 'accounts') {
             const accounts = await prisma.account.findMany({ where: { userId } });
             return NextResponse.json(accounts);
@@ -152,10 +170,11 @@ export async function POST(request: Request) {
                     name: body.name,
                     description: body.description || '',
                     rules: body.rules,
-                    markets: body.markets ? JSON.stringify(body.markets) : null
+                    markets: body.markets ? JSON.stringify(body.markets) : null,
+                    riskPerTrade: optRisk(body.riskPerTrade) ?? null,
                 }
             });
-            return NextResponse.json(strategy);
+            return NextResponse.json(formatStrategy(strategy));
         } else if (type === 'accounts') {
             const account = await prisma.account.create({
                 data: {
@@ -252,10 +271,11 @@ export async function PUT(request: Request) {
                     name: body.name !== undefined ? body.name : undefined,
                     description: body.description !== undefined ? body.description : undefined,
                     rules: body.rules !== undefined ? body.rules : undefined,
-                    markets: body.markets ? JSON.stringify(body.markets) : undefined
+                    markets: body.markets !== undefined ? JSON.stringify(body.markets) : undefined,
+                    riskPerTrade: optRisk(body.riskPerTrade),
                 }
             });
-            return NextResponse.json(strategy);
+            return NextResponse.json(formatStrategy(strategy));
         } else if (type === 'accounts') {
             if (!(await ownsAccount(userId, id))) return NextResponse.json({ error: 'Account not found' }, { status: 404 });
             const account = await prisma.account.update({
