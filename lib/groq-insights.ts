@@ -89,7 +89,7 @@ async function attempt(groq: Groq, model: string, messages: ReturnType<typeof bu
       temperature: 0.3,
       // Reasoning models think before answering: keep it short and out of the reply.
       ...(reasoning ? { reasoning_effort: 'low' as const, include_reasoning: false } : {}),
-      max_completion_tokens: reasoning ? 6000 : 2000,
+      max_completion_tokens: reasoning ? 6000 : 2600,
     })
   } catch (err) {
     // Some models don't take JSON mode; the prompt already demands JSON, so retry without it.

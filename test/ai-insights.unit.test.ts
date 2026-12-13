@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildTradeSummary, buildMessages, correlation, localDateKey, isValidTimeZone, InsightsSchema } from '../lib/ai-insights'
+import { buildTradeSummary, buildLiveSnapshot, buildMessages, correlation, localDateKey, isValidTimeZone, InsightsSchema } from '../lib/ai-insights'
 
 let n = 0
 const trade = (o: Partial<any>) => ({
@@ -72,6 +72,20 @@ describe('ai insights: summary statistics', () => {
     const prompt = JSON.stringify(buildMessages(buildTradeSummary(withNotes, [], 'UTC')))
     expect(prompt).not.toContain('SECRET')
   })
+
+  it('computes risk, weekday, streak and live snapshot metrics', () => {
+    expect(s.risk.tradesWithStopLoss).toBe(5)
+    expect(s.risk.tradesWithoutStopLoss).toBe(0)
+    expect(s.performance.byWeekday.length).toBeGreaterThan(0)
+    expect(s.performance.recentForm.maxWinStreak).toBe(2)
+    expect(s.performance.recentForm.maxLossStreak).toBe(2)
+
+    const snap = buildLiveSnapshot(trades)
+    expect(snap.closedTrades).toBe(5)
+    expect(snap.netPnl).toBe(150)
+    expect(snap.bestSymbol?.symbol).toBe('EURUSD')
+    expect(snap.bestSession?.session).toBe('London')
+  })
 })
 
 describe('ai insights: discipline matching', () => {
@@ -122,5 +136,22 @@ describe('ai insights: model response validation', () => {
     expect(InsightsSchema.parse({ ...valid, setups: { ...section, tone: 'great' } }).setups.tone).toBe('neutral')
     const { discipline: _d, ...missing } = valid
     expect(InsightsSchema.safeParse(missing).success).toBe(false)
+  })
+
+  it('accepts upgraded scorecard, stop/keep doing and next-session plan fields', () => {
+    const upgraded = {
+      ...valid,
+      coachScore: { overall: 120, edge: 74, discipline: 81, risk: 65, consistency: 70, grade: 'B+', verdict: 'Solid edge.' },
+      keepDoing: [{ title: 'London setups', detail: '100% WR' }],
+      stopDoing: [{ title: 'NY revenge', detail: '-$200' }],
+      nextSessionPlan: { focus: 'London only', ruleToFollow: 'Stop after 2 losses', maxTradesSuggestion: 'Max 3/day', avoidWindow: null },
+      performance: { ...section, keyMetric: 'London 100% WR', action: 'Stick to London.' },
+    }
+    const parsed = InsightsSchema.parse(upgraded)
+    expect(parsed.coachScore?.overall).toBe(100) // clamped to 0-100
+    expect(parsed.coachScore?.grade).toBe('B+')
+    expect(parsed.keepDoing).toHaveLength(1)
+    expect(parsed.nextSessionPlan?.focus).toBe('London only')
+    expect(parsed.performance.keyMetric).toBe('London 100% WR')
   })
 })
