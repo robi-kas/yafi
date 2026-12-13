@@ -95,7 +95,6 @@ export async function POST(request: Request) {
                 if (!body.trendAlignment) missing.push('Trend Alignment');
                 if (!body.session) missing.push('Session');
                 if (!body.entryModel) missing.push('Entry Model');
-                if (!body.entryReason) missing.push('Entry Reason');
                 if (missing.length > 0) {
                     return NextResponse.json({ error: `Manual trade missing required fields: ${missing.join(', ')}` }, { status: 400 });
                 }
@@ -125,9 +124,13 @@ export async function POST(request: Request) {
             }
 
             const data = stripProtected(body);
+            const rrPlanned = data.rrPlanned !== undefined && data.rrPlanned !== '' ? Number(data.rrPlanned) : undefined;
+            const rrAchieved = data.rrAchieved !== undefined && data.rrAchieved !== '' ? Number(data.rrAchieved) : undefined;
             const trade = await prisma.trade.create({
                 data: {
                     ...data,
+                    rrPlanned: rrPlanned !== undefined && Number.isFinite(rrPlanned) ? rrPlanned : undefined,
+                    rrAchieved: rrAchieved !== undefined && Number.isFinite(rrAchieved) ? rrAchieved : undefined,
                     entryTime: body.entryTime ? new Date(body.entryTime) : new Date(),
                     exitTime: body.exitTime ? new Date(body.exitTime) : null,
                     tags: jsonArr(body.tags),
@@ -202,7 +205,6 @@ export async function PUT(request: Request) {
                 if (!(updateData.trendAlignment || existingTrade.trendAlignment)) missing.push('Trend Alignment');
                 if (!(updateData.session || existingTrade.session)) missing.push('Session');
                 if (!(updateData.entryModel || existingTrade.entryModel)) missing.push('Entry Model');
-                if (!(updateData.entryReason || existingTrade.entryReason)) missing.push('Entry Reason');
 
                 if (missing.length > 0) {
                     return NextResponse.json({ error: `Manual trade missing required fields: ${missing.join(', ')}` }, { status: 400 });
@@ -222,10 +224,14 @@ export async function PUT(request: Request) {
                 strategyId = await strategyIdFromName(userId, body.strategy);
             }
 
+            const rrPlanned = updateData.rrPlanned !== undefined && updateData.rrPlanned !== '' ? Number(updateData.rrPlanned) : undefined;
+            const rrAchieved = updateData.rrAchieved !== undefined && updateData.rrAchieved !== '' ? Number(updateData.rrAchieved) : undefined;
             const trade = await prisma.trade.update({
                 where: { id },
                 data: {
                     ...updateData,
+                    rrPlanned: rrPlanned !== undefined && Number.isFinite(rrPlanned) ? rrPlanned : undefined,
+                    rrAchieved: rrAchieved !== undefined && Number.isFinite(rrAchieved) ? rrAchieved : undefined,
                     entryTime: updateData.entryTime ? new Date(updateData.entryTime) : undefined,
                     exitTime: updateData.exitTime ? new Date(updateData.exitTime) : undefined,
                     tags: updateData.tags ? JSON.stringify(updateData.tags) : undefined,

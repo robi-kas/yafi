@@ -418,11 +418,15 @@ export function TradeEntryForm({ onClose, initialTrade, defaultEntryTime }: Trad
       if (!formData.trendAlignment) missing.push("Trend Alignment")
       if (!formData.session) missing.push("Session")
       if (!formData.entryModel) missing.push("Entry Model")
-      if (!formData.entryReason) missing.push("Entry Reason")
     }
 
     if (missing.length > 0) {
-      setValidationError("Complete required journal fields before recording trade.")
+      setValidationError(`Complete required journal fields before recording trade: ${missing.join(", ")}.`)
+      return
+    }
+
+    if (!formData.entryTime || Number.isNaN(new Date(formData.entryTime).getTime())) {
+      setValidationError("Enter a valid Entry Time before recording trade.")
       return
     }
 
@@ -501,8 +505,8 @@ export function TradeEntryForm({ onClose, initialTrade, defaultEntryTime }: Trad
       tradeCause: formData.tradeCause || undefined,
       lessonLearned: formData.lessonLearned || undefined,
       retakeTrade: formData.retakeTrade || undefined,
-      rrPlanned: formData.rrPlanned || undefined,
-      rrAchieved: exitPrice > 0 ? rrAchieved : (formData.rrAchieved || undefined),
+      rrPlanned: Number(formData.rrPlanned) || undefined,
+      rrAchieved: exitPrice > 0 ? rrAchieved : (Number(formData.rrAchieved) || undefined),
       tradeStatus: formData.tradeStatus,
     }
 
@@ -1101,14 +1105,13 @@ export function TradeEntryForm({ onClose, initialTrade, defaultEntryTime }: Trad
             </h3>
             <div className="space-y-3">
               <div>
-                <Label className={labelCls}>Why did you enter? <span className="text-loss">*</span></Label>
+                <Label className={labelCls}>Why did you enter?</Label>
                 <textarea
                   value={formData.entryReason}
                   onChange={(e) => handleInputChange("entryReason", e.target.value)}
                   placeholder="Technical reason for entry..."
                   className={textareaCls}
                   rows={2}
-                  required
                 />
               </div>
               <div>
