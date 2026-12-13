@@ -14,6 +14,7 @@ import { ChevronDown, Play, Loader2, Info } from "@/components/icons"
 import { SESSION_FILTERS, SESSION_LABELS, TIMEFRAMES, type BacktestConfig } from "@/lib/backtest/config"
 import { resolveSymbol } from "@/lib/market-data/symbols"
 import { cn } from "@/lib/utils"
+import { SymbolWithLogo } from "@/components/symbol-logo"
 
 const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri"]
 
@@ -80,7 +81,7 @@ function SymbolPicker({ value, onChange, suggestions, disabled }: { value: strin
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button variant="outline" role="combobox" aria-expanded={open} disabled={disabled} className="h-9 w-full justify-between font-mono">
-          {value || "Pick a symbol"}
+          {value ? <SymbolWithLogo symbol={value} size="xs" ringClassName="ring-background" /> : "Pick a symbol"}
           <ChevronDown className="size-4 opacity-60" />
         </Button>
       </PopoverTrigger>
@@ -91,16 +92,26 @@ function SymbolPicker({ value, onChange, suggestions, disabled }: { value: strin
             <CommandEmpty>{typed ? null : "No symbols"}</CommandEmpty>
             {typed && !suggestions.includes(typed) && !common.includes(typed) && (
               <CommandGroup heading="Use">
-                <CommandItem value={`use-${typed}`} onSelect={() => choose(typed)} className="font-mono">{typed}</CommandItem>
+                <CommandItem value={`use-${typed}`} onSelect={() => choose(typed)} className="font-mono">
+                  <SymbolWithLogo symbol={typed} size="xs" ringClassName="ring-popover" />
+                </CommandItem>
               </CommandGroup>
             )}
             {suggestions.length > 0 && (
               <CommandGroup heading="Your most traded">
-                {suggestions.map(s => <CommandItem key={s} value={s} onSelect={() => choose(s)} className="font-mono">{s}</CommandItem>)}
+                {suggestions.map(s => (
+                  <CommandItem key={s} value={s} onSelect={() => choose(s)} className="font-mono">
+                    <SymbolWithLogo symbol={s} size="xs" ringClassName="ring-popover" />
+                  </CommandItem>
+                ))}
               </CommandGroup>
             )}
             <CommandGroup heading="Popular">
-              {common.map(s => <CommandItem key={s} value={s} onSelect={() => choose(s)} className="font-mono">{s}</CommandItem>)}
+              {common.map(s => (
+                <CommandItem key={s} value={s} onSelect={() => choose(s)} className="font-mono">
+                  <SymbolWithLogo symbol={s} size="xs" ringClassName="ring-popover" />
+                </CommandItem>
+              ))}
             </CommandGroup>
           </CommandList>
         </Command>

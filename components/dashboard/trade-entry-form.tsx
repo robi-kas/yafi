@@ -7,12 +7,13 @@ import { getTradeEditMode } from "@/lib/trade-mode"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { X, Upload, AlertTriangle } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { resolveScreenshotList, screenshotKind } from "@/lib/screenshot-upload"
 import { usdPerPointPerLot } from "@/lib/instruments"
 import { calcResult } from "@/lib/trading-metrics"
-import { SymbolLogo } from "@/components/symbol-logo"
+import { SymbolLogo, SymbolWithLogo } from "@/components/symbol-logo"
 
 // Native selects/textareas kept (optgroups, required validation) but styled to match ui/input.
 const selectCls =
@@ -621,37 +622,41 @@ export function TradeEntryForm({ onClose, initialTrade, defaultEntryTime }: Trad
                     </Button>
                   </div>
                 ) : (
-                  <div className="mt-1.5 flex items-center gap-2">
-                    {formData.symbol && <SymbolLogo symbol={formData.symbol} size="sm" ringClassName="ring-background" />}
-                    <select 
-                      value={formData.symbol}
-                      onChange={(e) => {
-                        const val = e.target.value
-                        if (val === "custom") {
-                          setShowCustomSymbol(true)
-                          handleInputChange("symbol", "")
-                        } else {
-                          handleInputChange("symbol", val)
-                          for (const [market, symbols] of Object.entries(MARKET_SYMBOLS)) {
-                            if (symbols.includes(val)) {
-                              handleInputChange("market", market as TradeMarket)
-                              break
-                            }
+                  <Select
+                    value={formData.symbol || undefined}
+                    onValueChange={(val) => {
+                      if (val === "custom") {
+                        setShowCustomSymbol(true)
+                        handleInputChange("symbol", "")
+                      } else {
+                        handleInputChange("symbol", val)
+                        for (const [market, symbols] of Object.entries(MARKET_SYMBOLS)) {
+                          if (symbols.includes(val)) {
+                            handleInputChange("market", market as TradeMarket)
+                            break
                           }
                         }
-                      }}
-                      className={cn(selectCls, "mt-0 flex-1")}
-                      required
-                    >
-                      <option value="">Select Symbol...</option>
+                      }
+                    }}
+                  >
+                    <SelectTrigger className="mt-1.5 h-9 w-full bg-background dark:bg-input/30">
+                      <SelectValue placeholder="Select Symbol..." />
+                    </SelectTrigger>
+                    <SelectContent className="z-[60] max-h-72">
                       {Object.entries(MARKET_SYMBOLS).map(([market, symbols]) => (
-                        <optgroup key={market} label={market.toUpperCase()}>
-                          {symbols.map(s => <option key={s} value={s}>{s}</option>)}
-                        </optgroup>
+                        <SelectGroup key={market}>
+                          <SelectLabel className="uppercase">{market}</SelectLabel>
+                          {symbols.map(s => (
+                            <SelectItem key={s} value={s}>
+                              <SymbolWithLogo symbol={s} size="xs" ringClassName="ring-popover" />
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
                       ))}
-                      <option value="custom">Other / Custom...</option>
-                    </select>
-                  </div>
+                      <SelectSeparator />
+                      <SelectItem value="custom">Other / Custom...</SelectItem>
+                    </SelectContent>
+                  </Select>
                 )}
               </div>
               <div>
