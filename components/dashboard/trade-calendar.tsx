@@ -12,6 +12,7 @@ import { getWinLossCounts, calculateWinRate, calcResult } from "@/lib/trading-me
 import { TradeEntryForm } from "./trade-entry-form"
 import { TradeHeatmap } from "./trade-heatmap"
 import { ImageViewer } from "@/components/ui/image-viewer"
+import { SymbolWithLogo } from "@/components/symbol-logo"
 import {
     Page,
     PageHeader,
@@ -308,7 +309,7 @@ export function TradeCalendar() {
                                 <div key={trade.id} className="rounded-lg border border-border bg-background/40 p-4 transition-colors hover:border-foreground/20">
                                     <div className="mb-3 flex items-center justify-between gap-2">
                                         <div className="flex min-w-0 items-center gap-2">
-                                            <span className="truncate text-sm font-semibold">{trade.symbol}</span>
+                                            <SymbolWithLogo symbol={trade.symbol} size="sm" labelClassName="font-semibold" ringClassName="ring-background" />
                                             <DirectionBadge direction={trade.direction} />
                                             <ResultBadge result={trade.tradeStatus === "open" ? "" : calcResult(trade)} />
                                         </div>

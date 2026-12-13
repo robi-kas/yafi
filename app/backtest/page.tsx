@@ -15,6 +15,7 @@ import { BacktestResults } from "@/components/backtest/results"
 import { BacktestConfigSchema, defaultConfig, type BacktestConfig } from "@/lib/backtest/config"
 import type { BacktestResultPayload } from "@/lib/backtest/stats"
 import { cleanTicker } from "@/lib/market-data/symbols"
+import { SymbolLogo } from "@/components/symbol-logo"
 import { cn } from "@/lib/utils"
 
 // lightweight-charts needs the browser.
@@ -320,7 +321,12 @@ function BacktestInner() {
                       <tr key={h.id} className="border-t border-border">
                         <td className="px-4 py-2 whitespace-nowrap text-muted-foreground">{new Date(h.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</td>
                         <td className="px-4 py-2">{h.setupName ?? h.summary.config?.name ?? "Untitled"}</td>
-                        <td className="px-4 py-2 font-mono text-xs">{h.summary.symbol} · {h.summary.timeframe}</td>
+                        <td className="px-4 py-2 font-mono text-xs">
+                          <span className="inline-flex items-center gap-2">
+                            <SymbolLogo symbol={h.summary.symbol} size="xs" />
+                            <span>{h.summary.symbol} · {h.summary.timeframe}</span>
+                          </span>
+                        </td>
                         <td className="px-4 py-2 text-right font-mono tabular">{h.tradeCount}</td>
                         <td className="px-4 py-2 text-right font-mono tabular">{h.winRate.toFixed(1)}%</td>
                         <td className="px-4 py-2 text-right font-mono tabular">{h.profitFactor == null ? "∞" : h.profitFactor.toFixed(2)}</td>

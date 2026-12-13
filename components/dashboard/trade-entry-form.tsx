@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils"
 import { resolveScreenshotList, screenshotKind } from "@/lib/screenshot-upload"
 import { usdPerPointPerLot } from "@/lib/instruments"
 import { calcResult } from "@/lib/trading-metrics"
+import { SymbolLogo } from "@/components/symbol-logo"
 
 // Native selects/textareas kept (optgroups, required validation) but styled to match ui/input.
 const selectCls =
@@ -606,7 +607,8 @@ export function TradeEntryForm({ onClose, initialTrade, defaultEntryTime }: Trad
               <div>
                 <Label className={labelCls}>Symbol</Label>
                 {showCustomSymbol ? (
-                  <div className="flex gap-2 mt-1">
+                  <div className="mt-1.5 flex items-center gap-2">
+                    {formData.symbol && <SymbolLogo symbol={formData.symbol} size="sm" ringClassName="ring-background" />}
                     <Input 
                       value={formData.symbol}
                       onChange={(e) => handleInputChange("symbol", e.target.value)}
@@ -619,34 +621,37 @@ export function TradeEntryForm({ onClose, initialTrade, defaultEntryTime }: Trad
                     </Button>
                   </div>
                 ) : (
-                  <select 
-                    value={formData.symbol}
-                    onChange={(e) => {
-                      const val = e.target.value
-                      if (val === "custom") {
-                        setShowCustomSymbol(true)
-                        handleInputChange("symbol", "")
-                      } else {
-                        handleInputChange("symbol", val)
-                        for (const [market, symbols] of Object.entries(MARKET_SYMBOLS)) {
-                          if (symbols.includes(val)) {
-                            handleInputChange("market", market as TradeMarket)
-                            break
+                  <div className="mt-1.5 flex items-center gap-2">
+                    {formData.symbol && <SymbolLogo symbol={formData.symbol} size="sm" ringClassName="ring-background" />}
+                    <select 
+                      value={formData.symbol}
+                      onChange={(e) => {
+                        const val = e.target.value
+                        if (val === "custom") {
+                          setShowCustomSymbol(true)
+                          handleInputChange("symbol", "")
+                        } else {
+                          handleInputChange("symbol", val)
+                          for (const [market, symbols] of Object.entries(MARKET_SYMBOLS)) {
+                            if (symbols.includes(val)) {
+                              handleInputChange("market", market as TradeMarket)
+                              break
+                            }
                           }
                         }
-                      }
-                    }}
-                    className={selectCls}
-                    required
-                  >
-                    <option value="">Select Symbol...</option>
-                    {Object.entries(MARKET_SYMBOLS).map(([market, symbols]) => (
-                      <optgroup key={market} label={market.toUpperCase()}>
-                        {symbols.map(s => <option key={s} value={s}>{s}</option>)}
-                      </optgroup>
-                    ))}
-                    <option value="custom">Other / Custom...</option>
-                  </select>
+                      }}
+                      className={cn(selectCls, "mt-0 flex-1")}
+                      required
+                    >
+                      <option value="">Select Symbol...</option>
+                      {Object.entries(MARKET_SYMBOLS).map(([market, symbols]) => (
+                        <optgroup key={market} label={market.toUpperCase()}>
+                          {symbols.map(s => <option key={s} value={s}>{s}</option>)}
+                        </optgroup>
+                      ))}
+                      <option value="custom">Other / Custom...</option>
+                    </select>
+                  </div>
                 )}
               </div>
               <div>

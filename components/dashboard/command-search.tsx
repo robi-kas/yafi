@@ -28,6 +28,7 @@ import {
   CommandSeparator,
 } from "@/components/ui/command"
 import { useDashboard } from "@/context/dashboard-context"
+import { SymbolLogo } from "@/components/symbol-logo"
 import { cn } from "@/lib/utils"
 
 const pages = [
@@ -112,7 +113,7 @@ export function CommandSearch({ open, onOpenChange }: CommandSearchProps) {
                     onSelect={() => go("/journal")}
                     className="flex cursor-pointer items-center gap-3"
                   >
-                    <BookOpen className="size-4 text-muted-foreground" />
+                    <SymbolLogo symbol={t.symbol} size="xs" ringClassName="ring-popover" />
                     <span className="font-medium">{t.symbol}</span>
                     <span className="text-xs uppercase text-muted-foreground">{t.direction}</span>
                     <span className="text-xs text-muted-foreground">{new Date(t.entryTime).toLocaleDateString()}</span>

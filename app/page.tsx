@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { PositionSizeCalculator } from "@/components/dashboard/risk-calculator"
 import { EquityCurveChart } from "@/components/dashboard/trading-charts"
 import BounceLoader from "@/components/ui/bounce-loader"
+import { SymbolWithLogo } from "@/components/symbol-logo"
 import {
   Page,
   PageHeader,
@@ -313,7 +314,9 @@ function DashboardInner() {
                   <tbody>
                     {recent.map((t) => (
                       <tr key={t.id} className="border-t border-border transition-colors hover:bg-accent/40">
-                        <td className="px-3 py-2.5 font-medium">{t.symbol}</td>
+                        <td className="px-3 py-2.5 font-medium">
+                          <SymbolWithLogo symbol={t.symbol} size="sm" />
+                        </td>
                         <td className="px-3 py-2.5">
                           <DirectionBadge direction={t.direction} />
                         </td>

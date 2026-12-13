@@ -15,6 +15,7 @@ import {
   parseTradeFile, ParsedTrade, ImportFormat
 } from "@/lib/trade-import-parser"
 import { Page, PageHeader, Panel, PanelHeader, PanelBody, StatCard, DirectionBadge, formatMoney, pnlTone } from "@/components/kit"
+import { SymbolWithLogo } from "@/components/symbol-logo"
 
 // Broker configs
 const BROKERS = [
@@ -121,7 +122,7 @@ function TradeRow({ trade, selected, onToggle }: {
       onClick={onToggle}
     >
       <td className="px-3 py-2.5"><Checkbox checked={selected} /></td>
-      <td className="px-3 py-2.5 font-medium">{trade.symbol}</td>
+      <td className="px-3 py-2.5 font-medium"><SymbolWithLogo symbol={trade.symbol} size="sm" /></td>
       <td className="px-3 py-2.5"><DirectionBadge direction={trade.direction} /></td>
       <td className="px-3 py-2.5 font-mono tabular text-muted-foreground">{trade.lotSize}</td>
       <td className="hidden px-3 py-2.5 font-mono tabular text-muted-foreground md:table-cell">{trade.entryPrice}</td>

@@ -24,6 +24,7 @@ import {
   Line, AreaChart, Area, Cell, ComposedChart,
 } from "recharts"
 import { Page, PageHeader, Panel, PanelHeader, PanelBody, StatCard, EmptyState, formatMoney, pnlTone } from "@/components/kit"
+import { SymbolWithLogo } from "@/components/symbol-logo"
 import { cn } from "@/lib/utils"
 import { isClosedTrade } from "@/lib/trading-metrics"
 
@@ -34,11 +35,11 @@ const toneClass = (t: Tone) => (t === "profit" ? "text-profit" : t === "loss" ? 
 const signTone = (n: number): Tone => (n > 0 ? "profit" : n < 0 ? "loss" : "default")
 
 /** Compact metric tile used inside panels. */
-function Tile({ label, value, sub, tone = "default" }: { label: string; value: string; sub?: string; tone?: Tone }) {
+function Tile({ label, value, sub, tone = "default" }: { label: string; value: React.ReactNode; sub?: string; tone?: Tone }) {
   return (
     <div className="min-w-0 rounded-lg border border-border bg-background/40 p-3">
       <p className="truncate text-xs text-muted-foreground">{label}</p>
-      <p className={cn("mt-1 truncate font-mono text-base font-semibold tabular", toneClass(tone))}>{value}</p>
+      <div className={cn("mt-1 truncate font-mono text-base font-semibold tabular", toneClass(tone))}>{value}</div>
       {sub && <p className="mt-0.5 truncate text-xs text-muted-foreground">{sub}</p>}
     </div>
   )
@@ -67,7 +68,7 @@ const NEEDS_JOURNAL = "Fill in the journal fields (session, HTF bias, entry mode
 
 type Cell =
   | string
-  | { value: string; tone?: Tone; mono?: boolean }
+  | { value: React.ReactNode; tone?: Tone; mono?: boolean }
 
 function DataTable({ headers, rows }: {
   headers: { key: string; label: string; align?: "left" | "right" }[]
@@ -261,7 +262,7 @@ function AnalyticsInner() {
               rows={byPnl.map(s => ({
                 key: s.symbol,
                 cells: [
-                  { value: s.symbol },
+                  { value: <SymbolWithLogo symbol={s.symbol} size="xs" labelClassName="font-medium" /> },
                   String(s.totalTrades),
                   { value: String(s.wins), tone: "profit" },
                   { value: String(s.losses), tone: "loss" },
@@ -272,9 +273,9 @@ function AnalyticsInner() {
               }))}
             />
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              <Tile label="Best symbol" value={byPnl[0]?.symbol || "—"} sub={byPnl[0] ? money(byPnl[0].netPnl) : undefined} tone="profit" />
-              <Tile label="Worst symbol" value={byPnl[byPnl.length - 1]?.symbol || "—"} sub={byPnl.length ? money(byPnl[byPnl.length - 1].netPnl) : undefined} tone={signTone(byPnl[byPnl.length - 1]?.netPnl || 0)} />
-              <Tile label="Most traded" value={mostTraded?.symbol || "—"} sub={mostTraded ? `${mostTraded.totalTrades} trades` : undefined} />
+              <Tile label="Best symbol" value={byPnl[0] ? <SymbolWithLogo symbol={byPnl[0].symbol} size="xs" ringClassName="ring-background" /> : "—"} sub={byPnl[0] ? money(byPnl[0].netPnl) : undefined} tone="profit" />
+              <Tile label="Worst symbol" value={byPnl.length ? <SymbolWithLogo symbol={byPnl[byPnl.length - 1].symbol} size="xs" ringClassName="ring-background" /> : "—"} sub={byPnl.length ? money(byPnl[byPnl.length - 1].netPnl) : undefined} tone={signTone(byPnl[byPnl.length - 1]?.netPnl || 0)} />
+              <Tile label="Most traded" value={mostTraded ? <SymbolWithLogo symbol={mostTraded.symbol} size="xs" ringClassName="ring-background" /> : "—"} sub={mostTraded ? `${mostTraded.totalTrades} trades` : undefined} />
             </div>
           </div>
         )

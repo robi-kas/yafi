@@ -17,6 +17,7 @@ import { getWinLossCounts, calcResult as sharedCalcResult, calculateWinRate } fr
 import { Page, PageHeader, Panel, StatCard, EmptyState, ResultBadge, DirectionBadge, formatMoney, pnlTone } from "@/components/kit"
 import { cn } from "@/lib/utils"
 import { NEW_TRADE_EVENT } from "@/components/dashboard/mobile-nav"
+import { SymbolWithLogo } from "@/components/symbol-logo"
 import { rMultiple } from "@/lib/instruments"
 import { format } from "date-fns"
 
@@ -513,7 +514,7 @@ export default function TradeJournal() {
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-semibold">{trade.symbol}</span>
+                          <SymbolWithLogo symbol={trade.symbol} size="sm" labelClassName="font-semibold" />
                           <DirectionBadge direction={trade.direction} />
                           <ResultBadge result={resultVal} />
                           {mistakeList.length > 0 && (
@@ -630,8 +631,10 @@ export default function TradeJournal() {
                             )}
                           </td>
                           <td className={cn(td, "whitespace-nowrap")}>
-                            <span className="font-medium">{trade.symbol}</span>
-                            {legacy && <LegacyBadge />}
+                            <span className="inline-flex items-center gap-2">
+                              <SymbolWithLogo symbol={trade.symbol} size="sm" labelClassName="font-medium" />
+                              {legacy && <LegacyBadge />}
+                            </span>
                           </td>
                           <td className={cn(td, "whitespace-nowrap text-muted-foreground tabular")}>{formatDate(trade.entryTime)}</td>
                           <td className={td}>
