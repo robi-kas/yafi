@@ -19,6 +19,7 @@ import {
   EvilEdgeRadarChart,
 } from "@/components/dashboard/evil-charts"
 import BounceLoader from "@/components/ui/bounce-loader"
+import { WalletCardStack } from "@/components/accounts/wallet-card-stack"
 import { SymbolLogo, SymbolWithLogo } from "@/components/symbol-logo"
 import {
   Page,
@@ -298,39 +299,15 @@ function DashboardInner() {
           />
           <PanelBody className="space-y-2">
             {accounts.length ? (
-              accounts.map((a) => {
-                const pnl = pnlByAccount[a.id] || 0
-                return (
-                  <div key={a.id} className="group flex items-center gap-3 rounded-lg border border-border bg-background/40 p-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{a.name}</p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {a.broker || "—"} · deposit {formatMoney(a.balance)}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-mono text-sm font-semibold tabular">{formatMoney((a.balance || 0) + pnl)}</p>
-                      <p className={cn("font-mono text-xs tabular", pnl > 0 ? "text-profit" : pnl < 0 ? "text-loss" : "text-muted-foreground")}>
-                        {formatMoney(pnl, { sign: true })}
-                      </p>
-                    </div>
-                    <div className="flex flex-col opacity-60 transition-opacity group-hover:opacity-100">
-                      <button className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="Edit" onClick={() => openEdit(a)}>
-                        <Edit2 className="size-3.5" />
-                      </button>
-                      <button
-                        className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-loss"
-                        title="Delete"
-                        onClick={() => {
-                          if (window.confirm(`Delete the account "${a.name}"?`)) deleteAccount(a.id)
-                        }}
-                      >
-                        <Trash2 className="size-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                )
-              })
+              <WalletCardStack
+                accounts={accounts}
+                trades={trades}
+                onEdit={openEdit}
+                onDelete={(a) => {
+                  if (window.confirm(`Delete the account "${a.name}"?`)) deleteAccount(a.id)
+                }}
+                className="max-w-full border-0 bg-transparent p-0 shadow-none"
+              />
             ) : (
               <EmptyState
                 icon={Wallet}

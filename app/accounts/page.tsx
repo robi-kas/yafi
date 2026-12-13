@@ -11,6 +11,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Plus, Edit2, Trash2, Wallet, BookOpen, Target, TrendingUp, TrendingDown } from "@/components/icons"
 import { getWinLossCounts, calculateWinRate } from "@/lib/trading-metrics"
 import { Page, PageHeader, Panel, StatCard, EmptyState, formatMoney, pnlTone } from "@/components/kit"
+import { AnimatedNumber } from "@/components/animated-number"
+import { WalletCardStack } from "@/components/accounts/wallet-card-stack"
 import { cn } from "@/lib/utils"
 
 interface AccountFormData {
@@ -33,6 +35,7 @@ export default function Accounts() {
   const { accounts, trades, addAccount, updateAccount, deleteAccount } = useDashboard()
   const [showForm, setShowForm] = useState(false)
   const [editingAccountId, setEditingAccountId] = useState<string | null>(null)
+  const [focusedAccountId, setFocusedAccountId] = useState<string | null>(null)
   const [formData, setFormData] = useState<AccountFormData>(EMPTY_FORM)
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -98,93 +101,119 @@ export default function Accounts() {
         />
 
         <div className="mb-4 grid grid-cols-2 gap-3 md:mb-6 md:gap-4 xl:grid-cols-4">
-          <StatCard label="Accounts" value={accounts.length} icon={Wallet} />
-          <StatCard label="Total deposits" value={formatMoney(totalDeposit)} icon={Wallet} />
-          <StatCard label="Current balance" value={formatMoney(totalDeposit + totalPL)} icon={BookOpen} sub={`${trades.length} trades`} />
+          <StatCard label="Accounts" value={<AnimatedNumber value={accounts.length} format={n => String(Math.round(n))} />} icon={Wallet} />
+          <StatCard label="Total deposits" value={<AnimatedNumber value={totalDeposit} format={n => formatMoney(n)} />} icon={Wallet} />
+          <StatCard label="Current balance" value={<AnimatedNumber value={totalDeposit + totalPL} format={n => formatMoney(n)} />} icon={BookOpen} sub={`${trades.length} trades`} />
           <StatCard
             label="Total P&L"
-            value={formatMoney(totalPL, { sign: true })}
+            value={<AnimatedNumber value={totalPL} format={n => formatMoney(n, { sign: true })} />}
             tone={pnlTone(totalPL)}
             icon={totalPL >= 0 ? TrendingUp : TrendingDown}
           />
         </div>
 
         {accounts.length > 0 ? (
-          <div className="grid grid-cols-1 gap-4 md:gap-6 lg:grid-cols-2">
-            {accounts.map((account) => {
-              const stats = statsByAccount[account.id] || { totalTrades: 0, totalPL: 0, wins: 0, losses: 0, winRate: 0 }
-              const current = (account.balance || 0) + stats.totalPL
-              return (
-                <Panel key={account.id} className="overflow-hidden">
-                  <div className="flex items-start justify-between gap-3 p-5">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand">
-                        <Wallet className="size-5" />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h3 className="truncate font-medium">{account.name}</h3>
-                          <span className={cn("rounded-md px-1.5 py-0.5 text-[11px] font-medium", TYPE_STYLE[account.type] || TYPE_STYLE.demo)}>
-                            {TYPE_LABEL[account.type] || account.type}
-                          </span>
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
+            <div className="flex flex-col items-center lg:sticky lg:top-6">
+              <WalletCardStack
+                accounts={accounts}
+                trades={trades}
+                selectedId={focusedAccountId}
+                onSelectAccount={(a) => setFocusedAccountId(a.id)}
+                onEdit={handleEditAccount}
+                onDelete={(a) => {
+                  if (confirm(`Delete the account "${a.name}"?`)) deleteAccount(a.id)
+                }}
+              />
+              <p className="mt-3 text-center text-xs text-muted-foreground">
+                Tap a card to bring it forward · tap the front card for details
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+              {accounts.map((account) => {
+                const stats = statsByAccount[account.id] || { totalTrades: 0, totalPL: 0, wins: 0, losses: 0, winRate: 0 }
+                const current = (account.balance || 0) + stats.totalPL
+                const active = focusedAccountId === account.id
+                return (
+                  <Panel
+                    key={account.id}
+                    onClick={() => setFocusedAccountId(account.id)}
+                    className={cn(
+                      "cursor-pointer overflow-hidden transition-colors",
+                      active ? "border-brand/50 bg-brand-soft/15" : "hover:border-foreground/20",
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-3 p-5">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand">
+                          <Wallet className="size-5" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <h3 className="truncate font-medium">{account.name}</h3>
+                            <span className={cn("rounded-md px-1.5 py-0.5 text-[11px] font-medium", TYPE_STYLE[account.type] || TYPE_STYLE.demo)}>
+                              {TYPE_LABEL[account.type] || account.type}
+                            </span>
+                          </div>
+                          <p className="truncate text-sm text-muted-foreground">{account.broker || "No broker set"}</p>
                         </div>
-                        <p className="truncate text-sm text-muted-foreground">{account.broker || "No broker set"}</p>
+                      </div>
+                      <div className="flex shrink-0 gap-1" onClick={(e) => e.stopPropagation()}>
+                        <Button variant="ghost" size="icon-sm" onClick={() => handleEditAccount(account)} title="Edit account">
+                          <Edit2 />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          className="text-muted-foreground hover:text-loss"
+                          onClick={() => {
+                            if (confirm(`Delete the account "${account.name}"?`)) deleteAccount(account.id)
+                          }}
+                          title="Delete account"
+                        >
+                          <Trash2 />
+                        </Button>
                       </div>
                     </div>
-                    <div className="flex shrink-0 gap-1">
-                      <Button variant="ghost" size="icon-sm" onClick={() => handleEditAccount(account)} title="Edit account">
-                        <Edit2 />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        className="text-muted-foreground hover:text-loss"
-                        onClick={() => {
-                          if (confirm(`Delete the account "${account.name}"?`)) deleteAccount(account.id)
-                        }}
-                        title="Delete account"
-                      >
-                        <Trash2 />
-                      </Button>
-                    </div>
-                  </div>
 
-                  <div className="grid grid-cols-3 border-t border-border">
-                    <div className="p-5">
-                      <p className="text-xs text-muted-foreground">Deposit</p>
-                      <p className="mt-1 font-mono text-lg font-semibold tabular">{formatMoney(account.balance)}</p>
+                    <div className="grid grid-cols-3 border-t border-border">
+                      <div className="p-4">
+                        <p className="text-xs text-muted-foreground">Deposit</p>
+                        <p className="mt-1 font-mono text-base font-semibold tabular">{formatMoney(account.balance)}</p>
+                      </div>
+                      <div className="border-l border-border p-4">
+                        <p className="text-xs text-muted-foreground">P&L</p>
+                        <p className={cn("mt-1 font-mono text-base font-semibold tabular", stats.totalPL > 0 ? "text-profit" : stats.totalPL < 0 ? "text-loss" : "")}>
+                          {formatMoney(stats.totalPL, { sign: true })}
+                        </p>
+                      </div>
+                      <div className="border-l border-border p-4">
+                        <p className="text-xs text-muted-foreground">Balance</p>
+                        <p className="mt-1 font-mono text-base font-semibold tabular">{formatMoney(current)}</p>
+                      </div>
                     </div>
-                    <div className="border-l border-border p-5">
-                      <p className="text-xs text-muted-foreground">P&L</p>
-                      <p className={cn("mt-1 font-mono text-lg font-semibold tabular", stats.totalPL > 0 ? "text-profit" : stats.totalPL < 0 ? "text-loss" : "")}>
-                        {formatMoney(stats.totalPL, { sign: true })}
-                      </p>
-                    </div>
-                    <div className="border-l border-border p-5">
-                      <p className="text-xs text-muted-foreground">Balance</p>
-                      <p className="mt-1 font-mono text-lg font-semibold tabular">{formatMoney(current)}</p>
-                    </div>
-                  </div>
 
-                  <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border bg-background/40 px-5 py-3 text-sm">
-                    <span className="flex items-center gap-1.5 text-muted-foreground">
-                      <BookOpen className="size-4" />
-                      <span className="tabular text-foreground">{stats.totalTrades}</span> trades
-                    </span>
-                    <span className="flex items-center gap-1.5 text-muted-foreground">
-                      <Target className="size-4" />
-                      <span className={cn("tabular", stats.winRate >= 50 ? "text-profit" : stats.totalTrades ? "text-loss" : "text-foreground")}>
-                        {stats.winRate.toFixed(1)}%
-                      </span>{" "}
-                      win rate
-                    </span>
-                    <span className="text-muted-foreground">
-                      <span className="tabular text-foreground">{stats.wins}</span>W / <span className="tabular text-foreground">{stats.losses}</span>L
-                    </span>
-                  </div>
-                </Panel>
-              )
-            })}
+                    <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border bg-background/40 px-5 py-3 text-sm">
+                      <span className="flex items-center gap-1.5 text-muted-foreground">
+                        <BookOpen className="size-4" />
+                        <span className="tabular text-foreground">{stats.totalTrades}</span> trades
+                      </span>
+                      <span className="flex items-center gap-1.5 text-muted-foreground">
+                        <Target className="size-4" />
+                        <span className={cn("tabular", stats.winRate >= 50 ? "text-profit" : stats.totalTrades ? "text-loss" : "text-foreground")}>
+                          {stats.winRate.toFixed(1)}%
+                        </span>{" "}
+                        win rate
+                      </span>
+                      <span className="text-muted-foreground">
+                        <span className="tabular text-foreground">{stats.wins}</span>W / <span className="tabular text-foreground">{stats.losses}</span>L
+                      </span>
+                    </div>
+                  </Panel>
+                )
+              })}
+            </div>
           </div>
         ) : (
           <Panel>

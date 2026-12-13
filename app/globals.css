@@ -56,6 +56,59 @@
   --surface: rgba(12, 13, 14, 0.025);
   --surface-hover: rgba(12, 13, 14, 0.05);
   --glass: rgba(255, 255, 255, 0.8);
+
+  /* transitions.dev Wallet Card Stack stage tokens -> YAFI tokens */
+  --stage-bg: var(--background);
+  --stage-fg: var(--foreground);
+  --stage-muted: var(--muted-foreground);
+  --stage-border: var(--border);
+  --stage-surface: var(--card);
+  --stage-accent: var(--brand);
+  --stage-on-accent: var(--primary-foreground);
+
+  /* Wallet Card Stack motion & geometry tokens */
+  --duration-slow: 400ms;
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --distance-micro: 4px;
+  --wallet-peek: 40px;
+  --wallet-tuck: 8px;
+  --wallet-tuck-scale: 0.05;
+  --reel-dur: 327ms;
+  --reel-cell: 34px;
+  --reel-spin-blur: 2px;
+  --reel-stagger: 19ms;
+  --reel-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --acc-expand: 250ms;
+  --acc-collapse: 250ms;
+  --acc-chevron: 250ms;
+  --acc-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --resize-dur: 300ms;
+  --resize-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --text-swap-dur: 150ms;
+  --text-swap-translate-y: 4px;
+  --text-swap-blur: 2px;
+  --text-swap-ease: ease-in-out;
+  --press-scale: 0.99;
+  --press-dur: 150ms;
+  --sheen-dur: 600ms;
+  --sheen-shift: 30%;
+  --card-h: 168px;
+  --wallet-hover: rgba(0, 0, 0, 0.03);
+  --wallet-divider: color-mix(in srgb, var(--stage-border) 65%, transparent);
+
+  /* transitions.dev Magnetic Slider tokens */
+  --mslider-snap: 380ms;
+  --mslider-snap-ease: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --mslider-grab: 180ms;
+  --mslider-grab-scale: 1.06;
+  --mslider-h: 32px;
+  --mslider-thumb: 26px;
+  --mslider-inset: 3px;
+  --mslider-track: var(--secondary);
+  --mslider-fill: var(--brand);
+  --mslider-dot: rgba(12, 13, 14, 0.20);
+  --mslider-dot-on: rgba(255, 255, 255, 0.68);
+  --mslider-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .dark {
@@ -103,6 +156,9 @@
   --surface: rgba(255, 255, 255, 0.025);
   --surface-hover: rgba(255, 255, 255, 0.05);
   --glass: rgba(17, 17, 19, 0.8);
+  --wallet-hover: rgba(255, 255, 255, 0.03);
+  --mslider-dot: rgba(255, 255, 255, 0.18);
+  --mslider-dot-on: rgba(6, 20, 2, 0.48);
 }
 
 @layer base {
@@ -203,5 +259,429 @@
   }
   .win-row:hover {
     background-image: linear-gradient(90deg, color-mix(in srgb, var(--profit) 14%, transparent), transparent 60%);
+  }
+}
+
+/* ─── Wallet Card Stack (transitions.dev community, adapted for YAFI) ─── */
+:where(.wallet) button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+:where(.wallet) p { margin: 0; }
+
+.wallet {
+  --stack-count: 2;
+  width: 100%;
+  max-width: 340px;
+  box-sizing: border-box;
+  padding: 8px;
+  border-radius: 24px;
+  background: var(--stage-surface);
+  color: var(--stage-fg);
+  border: 1px solid var(--stage-border);
+  box-shadow: 0 8px 32px -4px rgba(0, 0, 0, 0.08), 0 1px 3px 0 rgba(0, 0, 0, 0.04);
+  -webkit-font-smoothing: antialiased;
+}
+.wallet :focus-visible { outline: 2px solid var(--stage-accent); outline-offset: 2px; }
+
+.wallet-head { padding: 8px 8px 16px; position: relative; }
+.wallet-balance {
+  display: block;
+  height: var(--reel-cell);
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.wallet-meta { font-size: 12px; line-height: 16px; color: var(--stage-muted); margin-top: 2px; }
+
+/* Spinning counter */
+.t-reel {
+  display: inline-flex;
+  align-items: center;
+  height: var(--reel-cell);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.t-reel-col {
+  position: relative;
+  height: var(--reel-cell);
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
+}
+.t-reel-strip { display: flex; flex-direction: column; will-change: transform, filter; }
+.t-reel-digit, .t-reel-sym {
+  height: var(--reel-cell);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.t-reel-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Text states swap */
+.t-text-swap {
+  display: inline-block;
+  transform: translateY(0);
+  filter: blur(0);
+  opacity: 1;
+  transition: transform var(--text-swap-dur) var(--text-swap-ease), filter var(--text-swap-dur) var(--text-swap-ease), opacity var(--text-swap-dur) var(--text-swap-ease);
+}
+.t-text-swap.is-exit {
+  transform: translateY(calc(var(--text-swap-translate-y) * -1));
+  filter: blur(var(--text-swap-blur));
+  opacity: 0;
+}
+.t-text-swap.is-enter-start {
+  transform: translateY(var(--text-swap-translate-y));
+  filter: blur(var(--text-swap-blur));
+  opacity: 0;
+  transition: none;
+}
+
+/* Stack resize & card layering */
+.t-resize { transition: width var(--resize-dur) var(--resize-ease), height var(--resize-dur) var(--resize-ease); }
+.wallet-stack { position: relative; height: calc(var(--card-h) + var(--wallet-peek) * var(--stack-count)); }
+.wallet[data-open="true"] .wallet-stack { height: calc(var(--card-h) + var(--wallet-tuck) * var(--stack-count)); }
+
+.w-card {
+  --p: 0;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: var(--card-h);
+  box-sizing: border-box;
+  padding: 16px;
+  border-radius: 16px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: stretch;
+  text-align: left;
+  color: #fff;
+  transform-origin: 50% 0;
+  translate: 0 calc(var(--p) * var(--wallet-peek) + var(--hy, 0px));
+  transform: scale(1);
+  scale: 1;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 -2px 10px -2px rgba(0, 0, 0, 0.18),
+    0 8px 20px -8px rgba(0, 0, 0, 0.3);
+  transition:
+    translate var(--duration-slow) var(--ease-smooth-out),
+    transform var(--duration-slow) var(--ease-smooth-out),
+    scale var(--press-dur) var(--ease-smooth-out);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  user-select: none;
+}
+.w-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: var(--pattern);
+  -webkit-mask-image: linear-gradient(135deg, transparent 15%, #000 85%);
+  mask-image: linear-gradient(135deg, transparent 15%, #000 85%);
+}
+.w-card::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -50%;
+  right: -50%;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, 0.11) 48%, rgba(255, 255, 255, 0.03) 54%, transparent 62%);
+  translate: calc(var(--sheen-shift) * -1) 0;
+  opacity: 0.6;
+  transition: translate var(--sheen-dur) var(--ease-smooth-out), opacity var(--sheen-dur) var(--ease-smooth-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .w-card:hover::after { translate: var(--sheen-shift) 0; opacity: 1; }
+  .wallet:not([data-open="true"]) .w-card:not(.is-front):hover { --hy: calc(var(--distance-micro) * -1); }
+}
+.w-card > * { position: relative; z-index: 1; }
+.w-card:is(:active, .is-pressed) { scale: var(--press-scale); }
+.wallet[data-open="true"] .w-card {
+  translate: 0 calc(var(--p) * var(--wallet-tuck));
+  transform: scale(calc(1 - (var(--stack-count) - var(--p)) * var(--wallet-tuck-scale)));
+}
+
+.w-card--graphite {
+  --pattern: repeating-radial-gradient(circle at 120% 140%, rgba(255, 255, 255, 0.07) 0 1px, transparent 1px 11px);
+  background:
+    radial-gradient(90% 120% at 100% 0%, rgba(139, 124, 255, 0.34), transparent 60%),
+    radial-gradient(80% 100% at 0% 100%, rgba(45, 212, 191, 0.16), transparent 60%),
+    linear-gradient(140deg, #262a36 0%, #14161d 55%, #0b0c10 100%);
+}
+.w-card--ocean {
+  --pattern: repeating-radial-gradient(200% 100% at -10% 130%, rgba(255, 255, 255, 0.07) 0 1px, transparent 1px 9px);
+  background:
+    radial-gradient(90% 120% at 100% 0%, rgba(94, 234, 212, 0.26), transparent 60%),
+    radial-gradient(90% 110% at 0% 100%, rgba(37, 99, 235, 0.34), transparent 60%),
+    linear-gradient(140deg, #0d5469 0%, #0b3656 55%, #071d33 100%);
+}
+.w-card--copper {
+  --pattern: repeating-conic-gradient(from 0deg at 110% -10%, rgba(255, 255, 255, 0.06) 0 1deg, transparent 1deg 6deg);
+  background:
+    radial-gradient(90% 120% at 100% 0%, rgba(255, 190, 110, 0.24), transparent 60%),
+    radial-gradient(90% 110% at 0% 100%, rgba(225, 60, 110, 0.26), transparent 60%),
+    linear-gradient(140deg, #9a4422 0%, #6e2a14 55%, #3a1409 100%);
+}
+.w-card--emerald {
+  --pattern: repeating-radial-gradient(circle at 115% 130%, rgba(255, 255, 255, 0.07) 0 1px, transparent 1px 10px);
+  background:
+    radial-gradient(90% 120% at 100% 0%, rgba(106, 214, 47, 0.34), transparent 60%),
+    radial-gradient(85% 110% at 0% 100%, rgba(16, 185, 129, 0.24), transparent 60%),
+    linear-gradient(140deg, #16331b 0%, #0f2114 55%, #08110a 100%);
+}
+
+.w-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.w-row--end { align-items: flex-end; }
+.w-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.w-type { flex: none; }
+.w-type, .w-holder { font-size: 12px; line-height: 16px; color: rgba(255, 255, 255, 0.82); }
+.w-num { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.w-digits, .w-holder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.w-digits { font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.w-brand { font-size: 15px; line-height: 20px; font-weight: 500; flex: none; }
+.w-mid { display: flex; align-items: center; gap: 12px; }
+.w-emv {
+  position: relative;
+  width: 34px;
+  height: 26px;
+  border-radius: 6px;
+  background:
+    radial-gradient(60% 80% at 30% 20%, rgba(255, 255, 255, 0.55), transparent 70%),
+    linear-gradient(135deg, #f6e7bd, #c9a560 50%, #efd89f 75%, #b58f4c);
+  box-shadow: inset 0 0 0 1px rgba(80, 55, 10, 0.35), inset 0 -1px 0 rgba(80, 55, 10, 0.25), 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+.w-emv::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(90deg, transparent 32%, rgba(80, 55, 10, 0.3) 32% 35%, transparent 35% 65%, rgba(80, 55, 10, 0.3) 65% 68%, transparent 68%),
+    linear-gradient(0deg, transparent 30%, rgba(80, 55, 10, 0.25) 30% 34%, transparent 34% 66%, rgba(80, 55, 10, 0.25) 66% 70%, transparent 70%);
+}
+.w-emv::after {
+  content: "";
+  position: absolute;
+  left: 35%;
+  right: 35%;
+  top: 34%;
+  bottom: 34%;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgba(80, 55, 10, 0.3);
+}
+.w-nfc { display: inline-flex; color: rgba(255, 255, 255, 0.82); rotate: 90deg; }
+
+/* Accordion */
+.t-acc { margin-top: 8px; }
+.t-acc-head {
+  width: 100%;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px 0 8px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  transition: transform var(--press-dur) var(--ease-smooth-out), background-color var(--press-dur) var(--ease-smooth-out);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  user-select: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .t-acc-head:hover { background: var(--wallet-hover); }
+}
+.t-acc-head:is(:active, .is-pressed) { transform: scale(var(--press-scale)); }
+.t-acc-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--acc-collapse) var(--acc-ease);
+}
+.t-acc[data-open="true"] .t-acc-panel {
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--acc-expand) var(--acc-ease);
+}
+.t-acc-panel-inner {
+  overflow: hidden;
+  opacity: 0;
+  filter: blur(2px);
+  padding: 0 8px;
+  transition: opacity var(--acc-collapse) var(--acc-ease), filter var(--acc-collapse) var(--acc-ease);
+}
+.t-acc[data-open="true"] .t-acc-panel-inner {
+  opacity: 1;
+  filter: blur(0);
+  transition: opacity var(--acc-expand) var(--acc-ease), filter var(--acc-expand) var(--acc-ease);
+}
+.t-acc-chevron {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  color: var(--stage-muted);
+  transform: scaleY(1);
+  transform-origin: center;
+  transition: transform var(--acc-chevron) var(--acc-ease);
+}
+.t-acc-chevron svg { width: 16px; height: 16px; }
+.t-acc-chevron path { vector-effect: non-scaling-stroke; }
+.t-acc[data-open="true"] .t-acc-chevron { transform: scaleY(-1); }
+
+.d-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 36px;
+  font-size: 13px;
+  line-height: 20px;
+}
+.d-row + .d-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--wallet-divider) 20%, var(--wallet-divider) 80%, transparent);
+}
+.d-label { color: var(--stage-muted); }
+.d-val { color: var(--stage-fg); font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) {
+  .t-reel-strip { transition: none !important; filter: none !important; }
+  .t-text-swap { transition: none !important; }
+  .t-resize { transition: none !important; }
+  .t-acc-panel, .t-acc-panel-inner, .t-acc-chevron { transition: none !important; }
+  .w-card, .w-card::after { transition: none !important; }
+  .w-card:is(:active, .is-pressed), .t-acc-head:is(:active, .is-pressed) { scale: 1; transform: none; }
+  .wallet[data-open="true"] .w-card:is(:active, .is-pressed) {
+    transform: scale(calc(1 - (var(--stack-count) - var(--p)) * var(--wallet-tuck-scale)));
+  }
+}
+
+/* ─── Magnetic Slider (transitions.dev p38, adapted for YAFI) ─── */
+.t-mslider {
+  position: relative;
+  height: var(--mslider-h);
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: 999px;
+}
+.t-mslider:active { cursor: grabbing; }
+.t-mslider-track {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--mslider-track);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.t-mslider-dots {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--mslider-inset) + var(--mslider-thumb) / 2 - 2px);
+  right: calc(var(--mslider-inset) + var(--mslider-thumb) / 2 - 2px);
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.t-mslider-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--mslider-dot);
+}
+/* The fill is a full-width layer the clip path eats into, so the rounded cap survives. */
+.t-mslider-fill,
+.t-mslider-dots--on {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 var(--cut, 100%) 0 0 round 999px 0 0 999px);
+  pointer-events: none;
+}
+.t-mslider-fill {
+  background: var(--mslider-fill);
+  transition: background-color var(--mslider-grab) var(--mslider-ease);
+}
+.t-mslider-dots--on .t-mslider-dot {
+  background: var(--mslider-dot-on);
+}
+.t-mslider-thumb {
+  position: absolute;
+  top: 50%;
+  left: var(--mslider-inset);
+  width: var(--mslider-thumb);
+  height: var(--mslider-thumb);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14), 0 3px 8px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.06);
+  transform: translate(var(--x, 0px), -50%) scale(1);
+  transition: transform var(--mslider-grab) var(--mslider-ease), opacity var(--mslider-grab) var(--mslider-ease);
+  pointer-events: none;
+}
+.t-mslider.is-unset .t-mslider-thumb {
+  opacity: 0.72;
+}
+/* Held: no transition anywhere, or the thumb lags the finger. */
+.t-mslider.is-grabbed .t-mslider-thumb {
+  transform: translate(var(--x, 0px), -50%) scale(var(--mslider-grab-scale));
+  opacity: 1;
+  transition: none;
+}
+.t-mslider.is-grabbed .t-mslider-fill,
+.t-mslider.is-grabbed .t-mslider-dots--on {
+  transition: none;
+}
+/* Released: thumb and fill run the same spring to the stop. */
+.t-mslider.is-snapping .t-mslider-thumb {
+  transition: transform var(--mslider-snap) var(--mslider-snap-ease);
+}
+.t-mslider.is-snapping .t-mslider-fill,
+.t-mslider.is-snapping .t-mslider-dots--on {
+  transition: clip-path var(--mslider-snap) var(--mslider-snap-ease);
+}
+.t-mslider.is-min .t-mslider-fill,
+.t-mslider.is-min .t-mslider-dots--on {
+  clip-path: inset(0 100% 0 0 round 999px 0 0 999px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-mslider-thumb,
+  .t-mslider-fill,
+  .t-mslider-dots--on {
+    transition: none !important;
   }
 }

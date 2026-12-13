@@ -133,16 +133,20 @@ function EquityTab({ r }: { r: BacktestResultPayload }) {
           <ComposedChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} syncId="bt-equity">
             <defs>
               <linearGradient id="bt-eq" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--brand)" stopOpacity={0.3} />
-                <stop offset="100%" stopColor="var(--brand)" stopOpacity={0} />
+                <stop offset="0%" stopColor="var(--brand)" stopOpacity={0.34} />
+                <stop offset="100%" stopColor="var(--brand)" stopOpacity={0.02} />
               </linearGradient>
+              <filter id="bt-glow" x="-20%" y="-20%" width="140%" height="140%">
+                <feGaussianBlur stdDeviation="2.5" result="blur" />
+                <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+              </filter>
             </defs>
-            <CartesianGrid stroke="var(--border)" vertical={false} />
+            <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
             <XAxis dataKey="day" {...axis} minTickGap={40} />
             <YAxis {...axis} width={64} tickFormatter={fmt} domain={["auto", "auto"]} />
             <Tooltip contentStyle={tooltipStyle} formatter={(v: number, n: string) => [fmt(v), n === "value" ? "Strategy" : "Buy & hold"]} />
             {asPct && <ReferenceLine y={0} stroke="var(--border)" />}
-            <Area type="monotone" dataKey="value" stroke="var(--brand)" strokeWidth={2} fill="url(#bt-eq)" isAnimationActive={false} />
+            <Area type="monotone" dataKey="value" stroke="var(--brand)" strokeWidth={2.2} filter="url(#bt-glow)" fill="url(#bt-eq)" isAnimationActive={false} />
             <Line type="monotone" dataKey="benchmark" stroke="var(--muted-foreground)" strokeDasharray="4 4" dot={false} strokeWidth={1.5} isAnimationActive={false} />
           </ComposedChart>
         </ResponsiveContainer>
@@ -174,7 +178,17 @@ function BreakdownChart({ title, rows }: { title: string; rows: Breakdown[] }) {
         <div className="h-[170px]">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={rows} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
-              <CartesianGrid stroke="var(--border)" vertical={false} />
+              <defs>
+                <pattern id={`bt-hp-${title.replace(/\W+/g, "")}`} width="6" height="6" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+                  <rect width="6" height="6" fill="var(--profit)" fillOpacity={0.2} />
+                  <line x1="0" y1="0" x2="0" y2="6" stroke="var(--profit)" strokeWidth="2.4" strokeOpacity={0.85} />
+                </pattern>
+                <pattern id={`bt-hl-${title.replace(/\W+/g, "")}`} width="6" height="6" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+                  <rect width="6" height="6" fill="var(--loss)" fillOpacity={0.2} />
+                  <line x1="0" y1="0" x2="0" y2="6" stroke="var(--loss)" strokeWidth="2.4" strokeOpacity={0.85} />
+                </pattern>
+              </defs>
+              <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
               <XAxis dataKey="key" {...axis} interval={0} tickFormatter={(k: string) => k.replace("London/New York Overlap", "Overlap")} />
               <YAxis {...axis} width={52} tickFormatter={v => formatMoney(v, { compact: true })} />
               <ReferenceLine y={0} stroke="var(--border)" />
@@ -183,8 +197,15 @@ function BreakdownChart({ title, rows }: { title: string; rows: Breakdown[] }) {
                 cursor={{ fill: "var(--accent)", opacity: 0.3 }}
                 formatter={(v: number, _n: string, p: any) => [`${money(v)} · ${p.payload.trades} trades · ${pct(p.payload.winRate)} win`, "Net P&L"]}
               />
-              <Bar dataKey="netPnl" radius={[3, 3, 0, 0]} isAnimationActive={false}>
-                {rows.map(r => <Cell key={r.key} fill={r.netPnl >= 0 ? "var(--profit)" : "var(--loss)"} />)}
+              <Bar dataKey="netPnl" radius={[5, 5, 0, 0]} isAnimationActive={false}>
+                {rows.map(r => (
+                  <Cell
+                    key={r.key}
+                    fill={r.netPnl >= 0 ? `url(#bt-hp-${title.replace(/\W+/g, "")})` : `url(#bt-hl-${title.replace(/\W+/g, "")})`}
+                    stroke={r.netPnl >= 0 ? "var(--profit)" : "var(--loss)"}
+                    strokeWidth={0.9}
+                  />
+                ))}
               </Bar>
             </BarChart>
           </ResponsiveContainer>

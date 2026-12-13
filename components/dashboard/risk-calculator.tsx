@@ -1,94 +1,106 @@
 "use client"
 
 import React, { useState, useEffect, useMemo } from "react"
+import Link from "next/link"
 import {
-    Calculator,
-    Percent,
-    DollarSign,
-    Target,
-    TrendingUp,
-    TrendingDown,
-    RefreshCw,
-    Info,
-    ShieldCheck,
-    Zap,
-    ArrowRightLeft
+  Calculator,
+  Percent,
+  DollarSign,
+  Target,
+  TrendingUp,
+  TrendingDown,
+  RefreshCw,
+  ShieldCheck,
+  ArrowRightLeft,
+  Copy,
+  Check,
+  ArrowRight,
 } from "@/components/icons"
+import { AnimatedNumber } from "@/components/animated-number"
+import { SymbolWithLogo } from "@/components/symbol-logo"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
 } from "@/components/ui/select"
 import { useDashboard } from "@/context/dashboard-context"
+import { usdPerPointPerLot, type InstrumentKind } from "@/lib/instruments"
 import { cn } from "@/lib/utils"
 
 interface RiskCalculatorProps {
-    initialBalance?: number
+  initialBalance?: number
 }
 
-type AssetType = "forex" | "gold" | "indices" | "crypto"
 type RiskMode = "percent" | "fixed"
 
-// multiplier = US$ per ONE stop-loss unit per 1 standard lot.
-// Standard MT5 contracts: FX 100,000 units (USD-quoted pairs: 1 pip = 0.0001
-// = $10/lot), gold 100 oz (1 tick = $0.01 = $1/lot), indices and crypto
-// 1 contract (1 point / $1 = $1/lot; index contract sizes vary by broker).
-const ASSET_CONFIGS: Record<AssetType, {
-    name: string,
-    multiplier: number,
-    pipDecimal: number,
-    label: string,
-    unit: string
-}> = {
-    forex: { name: "Forex", multiplier: 10, pipDecimal: 4, label: "Pips", unit: "Lots" },
-    gold: { name: "Gold", multiplier: 1, pipDecimal: 2, label: "Ticks ($0.01)", unit: "Lots" },
-    indices: { name: "Indices", multiplier: 1, pipDecimal: 0, label: "Points", unit: "Lots" },
-    crypto: { name: "Crypto", multiplier: 1, pipDecimal: 0, label: "Price ($)", unit: "Lots" }
+interface PresetInstrument {
+  symbol: string
+  market: string
+  kind: InstrumentKind
+  pipSize: number
+  unitLabel: string
+  defaultPrice: number
 }
 
-export function PositionSizeCalculator({ initialBalance: rawBalance }: RiskCalculatorProps) {
-    const propBalance = typeof rawBalance === "number" ? Math.round(rawBalance * 100) / 100 : rawBalance
-    const { accounts, selectedAccountId } = useDashboard()
+const INSTRUMENTS: PresetInstrument[] = [
+  { symbol: "EURUSD", market: "forex", kind: "forex", pipSize: 0.0001, unitLabel: "Pips", defaultPrice: 1.08 },
+  { symbol: "GBPUSD", market: "forex", kind: "forex", pipSize: 0.0001, unitLabel: "Pips", defaultPrice: 1.27 },
+  { symbol: "USDJPY", market: "forex", kind: "forex", pipSize: 0.01, unitLabel: "Pips", defaultPrice: 150 },
+  { symbol: "AUDUSD", market: "forex", kind: "forex", pipSize: 0.0001, unitLabel: "Pips", defaultPrice: 0.66 },
+  { symbol: "USDCAD", market: "forex", kind: "forex", pipSize: 0.0001, unitLabel: "Pips", defaultPrice: 1.37 },
+  { symbol: "USDCHF", market: "forex", kind: "forex", pipSize: 0.0001, unitLabel: "Pips", defaultPrice: 0.89 },
+  { symbol: "XAUUSD", market: "metal", kind: "metal", pipSize: 0.01, unitLabel: "Ticks ($0.01)", defaultPrice: 2650 },
+  { symbol: "XAGUSD", market: "metal", kind: "metal", pipSize: 0.01, unitLabel: "Ticks ($0.01)", defaultPrice: 31 },
+  { symbol: "US30", market: "indices", kind: "index", pipSize: 1, unitLabel: "Points", defaultPrice: 43000 },
+  { symbol: "NAS100", market: "indices", kind: "index", pipSize: 1, unitLabel: "Points", defaultPrice: 21000 },
+  { symbol: "SPX500", market: "indices", kind: "index", pipSize: 1, unitLabel: "Points", defaultPrice: 6000 },
+  { symbol: "BTCUSD", market: "crypto", kind: "crypto", pipSize: 1, unitLabel: "Price ($)", defaultPrice: 95000 },
+  { symbol: "ETHUSD", market: "crypto", kind: "crypto", pipSize: 1, unitLabel: "Price ($)", defaultPrice: 3400 },
+]
 
-    const activeAccount = accounts.find(a => a.id === selectedAccountId)
+const RISK_PRESETS = [0.5, 1, 1.5, 2, 3]
+const RR_PRESETS = [1, 2, 3, 5]
+
+export function PositionSizeCalculator({ initialBalance: rawBalance }: RiskCalculatorProps) {
+  const propBalance = typeof rawBalance === "number" ? Math.round(rawBalance * 100) / 100 : rawBalance
+  const { accounts, selectedAccountId, addNotification } = useDashboard()
+
+  const activeAccount = accounts.find(a => a.id === selectedAccountId)
   const activeBalance = activeAccount?.balance
   const hasValidActiveBalance = Number.isFinite(activeBalance) && activeBalance !== undefined && activeBalance > 0
   const hasSelectedAccount = selectedAccountId !== null && selectedAccountId !== undefined
-  // Avoid using a $10,000 fallback when the user has selected an account:
-  // otherwise "1% risk" can temporarily show as "$100" even if balance is ~$10.
   const defaultBalance = hasValidActiveBalance
     ? (activeBalance as number)
     : (hasSelectedAccount ? 0 : (typeof propBalance === "number" ? propBalance : 10000))
 
-    // State
-    const [balance, setBalance] = useState(defaultBalance)
-    const [riskMode, setRiskMode] = useState<RiskMode>("percent")
-    const [riskValue, setRiskValue] = useState(1)
-    const [assetType, setAssetType] = useState<AssetType>("forex")
+  const [symbol, setSymbol] = useState("EURUSD")
+  const [balance, setBalance] = useState(defaultBalance)
+  const [riskMode, setRiskMode] = useState<RiskMode>("percent")
+  const [riskValue, setRiskValue] = useState(1)
 
-    // Price vs Pips toggle
-    const [usePrice, setUsePrice] = useState(false)
-    const [entryPrice, setEntryPrice] = useState("")
-    const [stopLossPrice, setStopLossPrice] = useState("")
-    const [takeProfitPrice, setTakeProfitPrice] = useState("")
-    const [manualPips, setManualPips] = useState(10)
+  const [usePrice, setUsePrice] = useState(false)
+  const [entryPrice, setEntryPrice] = useState("")
+  const [stopLossPrice, setStopLossPrice] = useState("")
+  const [takeProfitPrice, setTakeProfitPrice] = useState("")
+  const [manualPips, setManualPips] = useState(10)
+  const [targetRR, setTargetRR] = useState(2)
+  const [copied, setCopied] = useState(false)
 
-    // Sync balance with selected account
-    useEffect(() => {
-        if (Number.isFinite(activeAccount?.balance) && activeAccount?.balance !== undefined && (activeAccount.balance as number) > 0) {
-            setBalance(activeAccount.balance)
-        } else {
-            setBalance(0)
-        }
-    }, [activeAccount])
+  useEffect(() => {
+    if (Number.isFinite(activeAccount?.balance) && activeAccount?.balance !== undefined && (activeAccount.balance as number) > 0) {
+      setBalance(activeAccount.balance)
+    } else {
+      setBalance(0)
+    }
+  }, [activeAccount])
 
-  // If no account is selected, sync using the `initialBalance` prop.
   useEffect(() => {
     if (hasSelectedAccount) return
     if (typeof propBalance === "number" && Number.isFinite(propBalance) && propBalance > 0) {
@@ -98,295 +110,370 @@ export function PositionSizeCalculator({ initialBalance: rawBalance }: RiskCalcu
     }
   }, [propBalance, hasSelectedAccount])
 
-    const calc = useMemo(() => {
-        const config = ASSET_CONFIGS[assetType]
+  const inst = useMemo(
+    () => INSTRUMENTS.find(i => i.symbol === symbol) ?? INSTRUMENTS[0],
+    [symbol],
+  )
 
-        // 1. Risk Amount
-        const cashRisk = riskMode === "percent"
-            ? (balance * riskValue) / 100
-            : riskValue
+  const calc = useMemo(() => {
+    const safeBal = Number.isFinite(balance) && balance > 0 ? balance : 0
+    const safeRisk = Number.isFinite(riskValue) && riskValue > 0 ? riskValue : 0
+    const cashRisk = riskMode === "percent" ? (safeBal * safeRisk) / 100 : safeRisk
 
-        // 2. SL Distance
-        let slDistance = manualPips
-        let tpDistance = 0
+    const refPrice = parseFloat(entryPrice) || inst.defaultPrice
+    const usdPerPoint = usdPerPointPerLot(inst.symbol, refPrice, inst.market)
+    const usdPerUnit = inst.pipSize * usdPerPoint
 
-        if (usePrice && entryPrice && stopLossPrice) {
-            const entry = parseFloat(entryPrice)
-            const sl = parseFloat(stopLossPrice)
-            if (!isNaN(entry) && !isNaN(sl)) {
-                const diff = Math.abs(entry - sl)
-                slDistance = diff / Math.pow(10, -config.pipDecimal)
+    let slUnits = Number.isFinite(manualPips) && manualPips > 0 ? manualPips : 0
+    let tpUnits = slUnits * (Number.isFinite(targetRR) && targetRR > 0 ? targetRR : 0)
 
-                if (takeProfitPrice) {
-                    const tp = parseFloat(takeProfitPrice)
-                    if (!isNaN(tp)) {
-                        const tpDiff = Math.abs(tp - entry)
-                        tpDistance = tpDiff / Math.pow(10, -config.pipDecimal)
-                    }
-                }
-            }
+    if (usePrice && entryPrice && stopLossPrice) {
+      const entry = parseFloat(entryPrice)
+      const sl = parseFloat(stopLossPrice)
+      if (!Number.isNaN(entry) && !Number.isNaN(sl)) {
+        slUnits = Math.abs(entry - sl) / inst.pipSize
+        if (takeProfitPrice) {
+          const tp = parseFloat(takeProfitPrice)
+          tpUnits = !Number.isNaN(tp) ? Math.abs(tp - entry) / inst.pipSize : 0
+        } else {
+          tpUnits = 0
         }
+      }
+    }
 
-        // 3. Position Size
-        const lotSize = slDistance > 0 ? cashRisk / (slDistance * config.multiplier) : 0
+    const lotSize = slUnits > 0 && usdPerUnit > 0 ? cashRisk / (slUnits * usdPerUnit) : 0
+    const rr = tpUnits > 0 && slUnits > 0 ? tpUnits / slUnits : 0
+    const potentialProfit = cashRisk * rr
 
-        // 4. Reward Ratio
-        const rr = tpDistance > 0 && slDistance > 0 ? tpDistance / slDistance : 0
-        const potentialProfit = cashRisk * rr
+    return {
+      cashRisk,
+      slUnits,
+      tpUnits,
+      lotSize,
+      rr,
+      potentialProfit,
+      usdPerUnit,
+    }
+  }, [balance, riskMode, riskValue, inst, usePrice, entryPrice, stopLossPrice, takeProfitPrice, manualPips, targetRR])
 
-        return {
-            cashRisk,
-            slDistance,
-            tpDistance,
-            lotSize,
-            rr,
-            potentialProfit,
-            config
-        }
-    }, [balance, riskMode, riskValue, assetType, usePrice, entryPrice, stopLossPrice, takeProfitPrice, manualPips])
+  const copySize = async () => {
+    await navigator.clipboard.writeText(calc.lotSize.toFixed(2))
+    setCopied(true)
+    addNotification({ title: "Lot size copied", message: `${calc.lotSize.toFixed(2)} lots for ${inst.symbol} copied.`, type: "success" })
+    setTimeout(() => setCopied(false), 1500)
+  }
 
-    return (
-        <div className="bg-card border border-border rounded-xl p-5 h-full flex flex-col overflow-hidden">
-            {/* Header */}
-            <div className="flex items-center justify-between mb-6">
-                <div className="flex items-center gap-2">
-                    <div className="flex size-7 items-center justify-center rounded-md bg-secondary text-muted-foreground">
-                        <Calculator className="size-4" />
-                    </div>
-                    <div>
-                        <h3 className="text-sm font-medium">Position size calculator</h3>
-                        <p className="text-xs text-muted-foreground">Lot size from your risk and stop distance</p>
-                    </div>
-                </div>
-                <div className="flex gap-1">
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7 rounded-md text-muted-foreground hover:text-foreground"
-                        title="Reset"
-                        onClick={() => {
-                            setRiskValue(1)
-                            setManualPips(10)
-                            setEntryPrice("")
-                            setStopLossPrice("")
-                            setTakeProfitPrice("")
-                            setUsePrice(false)
-                        }}
-                    >
-                        <RefreshCw className="w-3.5 h-3.5" />
-                    </Button>
-                </div>
-            </div>
+  const reset = () => {
+    setRiskValue(1)
+    setRiskMode("percent")
+    setManualPips(10)
+    setTargetRR(2)
+    setEntryPrice("")
+    setStopLossPrice("")
+    setTakeProfitPrice("")
+    setUsePrice(false)
+  }
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 flex-1">
-                {/* Left Column: Inputs */}
-                <div className="space-y-4">
-                    {/* Account & Risk Mode */}
-                    <div className="space-y-4">
-                        <div className="grid grid-cols-1 gap-4">
-                            <div className="space-y-2">
-                                <Label className="text-[11px] uppercase font-mono text-muted-foreground font-bold tracking-wider">Asset Class</Label>
-                                <Select value={assetType} onValueChange={(v: AssetType) => setAssetType(v)}>
-                                    <SelectTrigger className="h-10 bg-background border-input font-mono text-xs">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="forex">Forex (FX)</SelectItem>
-                                        <SelectItem value="gold">Gold (XAUUSD)</SelectItem>
-                                        <SelectItem value="indices">Indices (US30/NAS)</SelectItem>
-                                        <SelectItem value="crypto">Crypto (BTC/ETH)</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                            <div className="space-y-2">
-                                <Label className="text-[11px] uppercase font-mono text-muted-foreground font-bold tracking-wider">Account Balance</Label>
-                                <div className="relative">
-                                    <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-profit/50" />
-                                    <Input
-                                        type="number"
-                                        value={balance}
-                                        onChange={(e) => setBalance(Number(e.target.value))}
-                                        className="h-11 pl-9 bg-background border-input font-mono text-base font-bold text-profit focus-visible:ring-ring/40"
-                                    />
-                                </div>
-                            </div>
-                        </div>
+  const rrBarPct = calc.rr > 0 ? Math.min(85, Math.max(20, (calc.rr / (calc.rr + 1)) * 100)) : 50
 
-                        <div className="space-y-2">
-                            <Label className="text-[11px] uppercase font-mono text-muted-foreground flex justify-between font-bold border-b border-border/30 pb-1 mb-2">
-                                Risk Commitment
-                                <span className={cn(
-                                    "font-black tracking-tighter text-sm",
-                                    riskMode === "percent" ? "text-profit" : "text-muted-foreground"
-                                )}>
-                                    ${calc.cashRisk.toFixed(2)}
-                                </span>
-                            </Label>
-                            <div className="flex p-1 bg-background border border-border/50 rounded-xl mb-3">
-                                <Button
-                                    variant={riskMode === "percent" ? "secondary" : "ghost"}
-                                    size="sm"
-                                    onClick={() => setRiskMode("percent")}
-                                    className={cn(
-                                        "flex-1 h-9 text-[11px] uppercase tracking-widest font-black transition-all",
-                                        riskMode === "percent" ? "bg-brand-soft text-brand shadow-sm" : "text-muted-foreground/60 hover:text-muted-foreground"
-                                    )}
-                                >
-                                    Percent (%)
-                                </Button>
-                                <Button
-                                    variant={riskMode === "fixed" ? "secondary" : "ghost"}
-                                    size="sm"
-                                    onClick={() => setRiskMode("fixed")}
-                                    className={cn(
-                                        "flex-1 h-9 text-[11px] uppercase tracking-widest font-black transition-all",
-                                        riskMode === "fixed" ? "bg-brand-soft text-brand shadow-sm" : "text-muted-foreground/60 hover:text-muted-foreground"
-                                    )}
-                                >
-                                    Amount ($)
-                                </Button>
-                            </div>
-                            <div className="relative mt-3">
-                                {riskMode === "percent" ? (
-                                    <Percent className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                                ) : (
-                                    <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                                )}
-                                <Input
-                                    type="number"
-                                    value={riskValue}
-                                    onChange={(e) => setRiskValue(Number(e.target.value))}
-                                    className="h-11 pl-9 bg-background border-input font-mono text-base font-bold focus:ring-2 focus:ring-ring/40 text-profit"
-                                />
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Price Logic */}
-                    <div className="space-y-3 pt-2 border-t border-border/30">
-                        <div className="flex items-center justify-between">
-                            <Label className="text-[10px] uppercase font-mono text-muted-foreground">Stop Loss Setting</Label>
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-5 px-2 text-[9px] uppercase font-mono text-muted-foreground hover:text-foreground"
-                                onClick={() => setUsePrice(!usePrice)}
-                            >
-                                <ArrowRightLeft className="w-2.5 h-2.5 mr-1" />
-                                {usePrice ? "Use Pips" : "Use Price"}
-                            </Button>
-                        </div>
-
-                        {usePrice ? (
-                            <div className="grid grid-cols-1 gap-3">
-                                <div className="grid grid-cols-2 gap-3">
-                                    <Input
-                                        placeholder="Entry"
-                                        value={entryPrice}
-                                        onChange={(e) => setEntryPrice(e.target.value)}
-                                        className="h-11 bg-background border-input font-mono text-sm font-bold"
-                                    />
-                                    <Input
-                                        placeholder="Stop Loss"
-                                        value={stopLossPrice}
-                                        onChange={(e) => setStopLossPrice(e.target.value)}
-                                        className="h-11 border-loss/25 bg-loss/5 font-mono text-sm font-bold focus-visible:ring-loss/30 text-loss placeholder:text-loss/40"
-                                    />
-                                </div>
-                                <Input
-                                    placeholder="Take Profit (Optional)"
-                                    value={takeProfitPrice}
-                                    onChange={(e) => setTakeProfitPrice(e.target.value)}
-                                    className="h-11 border-profit/25 bg-profit/5 font-mono text-sm font-bold focus-visible:ring-profit/30 text-profit placeholder:text-profit/40"
-                                />
-                            </div>
-                        ) : (
-                            <div className="relative">
-                                <Target className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                                <Input
-                                    type="number"
-                                    placeholder={calc.config.label}
-                                    value={manualPips}
-                                    onChange={(e) => setManualPips(Number(e.target.value))}
-                                    className="h-11 pl-10 bg-background border-input font-mono text-base font-bold"
-                                />
-                            </div>
-                        )}
-                    </div>
-
-                    <Button
-                        className="w-full h-10 mt-2"
-                        onClick={() => {
-                            // Feedback for calculation
-                        }}
-                    >
-                        <Zap className="w-3.5 h-3.5 mr-2 fill-current" />
-                        Calculate Position
-                    </Button>
-                </div>
-
-                {/* Right Column: Dynamic Results */}
-                <div className="flex flex-col gap-4">
-                    <div className="flex-1 rounded-lg bg-background/60 border border-border p-5 space-y-6 relative overflow-hidden">
-                        {/* Background Glow */}
-                        
-                        <div className="space-y-2">
-                            <span className="text-xs font-medium text-muted-foreground">Recommended size</span>
-                            <div className="flex min-w-0 items-baseline gap-2">
-                                <span className="truncate text-4xl font-semibold font-mono tracking-tight tabular text-foreground">
-                                    {calc.lotSize.toFixed(4)}
-                                </span>
-                                <span className="text-base font-medium text-brand">{calc.config.unit}</span>
-                            </div>
-                        </div>
-
-                        <div className="flex flex-col gap-3">
-                            <div className="p-4 bg-loss/5 border border-loss/15 rounded-lg space-y-1">
-                                <div className="flex items-center gap-1.5">
-                                    <TrendingDown className="w-3.5 h-3.5 text-loss" />
-                                    <span className="text-[10px] uppercase font-bold text-loss tracking-tight">Potential Loss</span>
-                                </div>
-                                <div className="text-2xl font-mono font-semibold tabular text-loss leading-none py-1 truncate">
-                                    -${calc.cashRisk.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                </div>
-                                <div className="text-[9px] text-loss/60 font-mono font-bold">{calc.slDistance.toFixed(1)} {calc.config.label}</div>
-                            </div>
-
-                            <div className="p-4 bg-profit/5 border border-profit/15 rounded-lg space-y-1">
-                                <div className="flex items-center gap-1.5">
-                                    <TrendingUp className="w-3.5 h-3.5 text-profit" />
-                                    <span className="text-[10px] uppercase font-bold text-profit tracking-tight">Potential Profit</span>
-                                </div>
-                                <div className="text-2xl font-mono font-semibold tabular text-profit leading-none py-1 truncate">
-                                    +${calc.potentialProfit.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                </div>
-                                <div className="text-[9px] text-profit/60 font-mono font-bold">
-                                    {calc.tpDistance > 0 ? `${calc.tpDistance.toFixed(1)} ${calc.config.label}` : "N/A"}
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="flex items-center justify-between p-4 bg-secondary/50 rounded-lg border border-border">
-                            <div className="flex items-center gap-2">
-                                <div className="p-1.5 bg-background border border-border/50 rounded-md">
-                                    <ShieldCheck className="w-4 h-4 text-brand" />
-                                </div>
-                                <span className="text-[11px] uppercase font-bold tracking-tight text-muted-foreground">Reward Ratio</span>
-                            </div>
-                            <div className={cn(
-                                "font-mono font-semibold tabular text-2xl truncate ml-2",
-                                calc.rr >= 3 ? "text-profit" : calc.rr >= 2 ? "text-blue-400" : "text-muted-foreground"
-                            )}>
-                                {calc.rr > 0 ? `1:${calc.rr.toFixed(1)}` : "TBD"}
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 px-1">
-                        <p className="text-[11px] text-muted-foreground">Calculations based on standard contract sizes.</p>
-                    </div>
-                </div>
-            </div>
+  return (
+    <div className="flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card p-5">
+      {/* Header */}
+      <div className="mb-5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <div className="flex size-7 items-center justify-center rounded-md bg-secondary text-muted-foreground">
+            <Calculator className="size-4" />
+          </div>
+          <div>
+            <h3 className="text-sm font-medium">Position size calculator</h3>
+            <p className="text-xs text-muted-foreground">Live lot sizing, risk commitment &amp; reward target</p>
+          </div>
         </div>
-    )
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="text-muted-foreground hover:text-foreground"
+          title="Reset"
+          aria-label="Reset calculator"
+          onClick={reset}
+        >
+          <RefreshCw className="size-3.5" />
+        </Button>
+      </div>
+
+      <div className="grid flex-1 grid-cols-1 gap-6 lg:grid-cols-[1.05fr_1fr]">
+        {/* Left: Inputs */}
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">Instrument</Label>
+              <Select value={symbol} onValueChange={setSymbol}>
+                <SelectTrigger className="h-10 w-full bg-background dark:bg-input/30">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="max-h-72">
+                  {(["forex", "metal", "indices", "crypto"] as const).map(group => {
+                    const items = INSTRUMENTS.filter(i => i.market === group)
+                    return (
+                      <SelectGroup key={group}>
+                        <SelectLabel className="uppercase">{group}</SelectLabel>
+                        {items.map(i => (
+                          <SelectItem key={i.symbol} value={i.symbol}>
+                            <SymbolWithLogo symbol={i.symbol} size="xs" ringClassName="ring-popover" />
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    )
+                  })}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">Account balance</Label>
+              <div className="relative">
+                <DollarSign className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  type="number"
+                  value={Number.isFinite(balance) ? balance : ""}
+                  onChange={(e) => setBalance(Number(e.target.value))}
+                  className="h-10 bg-background pl-9 font-mono font-semibold tabular"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Risk Commitment */}
+          <div className="space-y-2.5 rounded-xl border border-border bg-background/40 p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <Label className="text-xs text-muted-foreground">Risk per trade</Label>
+              <span className="font-mono text-sm font-semibold text-loss tabular">
+                -${calc.cashRisk.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-border bg-background p-1">
+              <button
+                type="button"
+                onClick={() => setRiskMode("percent")}
+                className={cn(
+                  "h-8 rounded-md text-xs font-medium transition-colors",
+                  riskMode === "percent" ? "bg-brand-soft text-brand" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                Percent (%)
+              </button>
+              <button
+                type="button"
+                onClick={() => setRiskMode("fixed")}
+                className={cn(
+                  "h-8 rounded-md text-xs font-medium transition-colors",
+                  riskMode === "fixed" ? "bg-brand-soft text-brand" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                Amount ($)
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[120px]">
+                {riskMode === "percent" ? (
+                  <Percent className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                ) : (
+                  <DollarSign className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                )}
+                <Input
+                  type="number"
+                  step={riskMode === "percent" ? "0.25" : "5"}
+                  min="0"
+                  value={Number.isFinite(riskValue) ? riskValue : ""}
+                  onChange={(e) => setRiskValue(Number(e.target.value))}
+                  className="h-10 bg-background pl-9 font-mono font-semibold tabular"
+                />
+              </div>
+              {riskMode === "percent" && (
+                <div className="flex flex-wrap gap-1">
+                  {RISK_PRESETS.map(p => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setRiskValue(p)}
+                      className={cn(
+                        "h-8 rounded-md border px-2 font-mono text-xs tabular transition-colors",
+                        riskValue === p
+                          ? "border-brand/40 bg-brand-soft text-brand"
+                          : "border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground",
+                      )}
+                    >
+                      {p}%
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Stop Loss & Target */}
+          <div className="space-y-3 rounded-xl border border-border bg-background/40 p-3.5">
+            <div className="flex items-center justify-between">
+              <Label className="text-xs text-muted-foreground">Stop loss &amp; target</Label>
+              <button
+                type="button"
+                onClick={() => setUsePrice(!usePrice)}
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              >
+                <ArrowRightLeft className="size-3" />
+                {usePrice ? `Use ${inst.unitLabel}` : "Use Price levels"}
+              </button>
+            </div>
+
+            {usePrice ? (
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <Input
+                  type="number"
+                  step="any"
+                  placeholder="Entry"
+                  value={entryPrice}
+                  onChange={(e) => setEntryPrice(e.target.value)}
+                  className="h-10 bg-background font-mono text-sm"
+                />
+                <Input
+                  type="number"
+                  step="any"
+                  placeholder="Stop loss"
+                  value={stopLossPrice}
+                  onChange={(e) => setStopLossPrice(e.target.value)}
+                  className="h-10 border-loss/30 bg-loss/5 font-mono text-sm text-loss placeholder:text-loss/50"
+                />
+                <Input
+                  type="number"
+                  step="any"
+                  placeholder="Take profit"
+                  value={takeProfitPrice}
+                  onChange={(e) => setTakeProfitPrice(e.target.value)}
+                  className="h-10 border-profit/30 bg-profit/5 font-mono text-sm text-profit placeholder:text-profit/50"
+                />
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <span className="text-[11px] text-muted-foreground">Stop distance ({inst.unitLabel})</span>
+                  <div className="relative">
+                    <Target className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={Number.isFinite(manualPips) ? manualPips : ""}
+                      onChange={(e) => setManualPips(Number(e.target.value))}
+                      className="h-10 bg-background pl-9 font-mono font-semibold tabular"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <span className="text-[11px] text-muted-foreground">Target R:R</span>
+                  <div className="flex items-center gap-1.5">
+                    {RR_PRESETS.map(r => (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => setTargetRR(r)}
+                        className={cn(
+                          "h-10 flex-1 rounded-md border font-mono text-xs font-medium tabular transition-colors",
+                          targetRR === r
+                            ? "border-brand/40 bg-brand-soft text-brand"
+                            : "border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground",
+                        )}
+                      >
+                        1:{r}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Right: Results */}
+        <div className="flex flex-col justify-between gap-4 rounded-xl border border-border bg-background/60 p-5">
+          <div className="space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs text-muted-foreground">Recommended size · {inst.symbol}</p>
+                <div className="mt-1 flex items-baseline gap-2">
+                  <span className="font-mono text-4xl font-semibold tracking-tight tabular">
+                    <AnimatedNumber value={calc.lotSize} format={n => n.toFixed(2)} duration={0.4} />
+                  </span>
+                  <span className="text-sm font-medium text-brand">Lots</span>
+                  <span className="font-mono text-xs text-muted-foreground tabular">({calc.lotSize.toFixed(4)})</span>
+                </div>
+              </div>
+              <Button variant="outline" size="sm" onClick={copySize} className="h-8 px-2.5 text-xs">
+                {copied ? <Check className="size-3.5 text-profit" /> : <Copy className="size-3.5" />}
+                {copied ? "Copied" : "Copy"}
+              </Button>
+            </div>
+
+            {/* Loss / Profit cards */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="rounded-lg border border-loss/20 bg-loss/5 p-3.5">
+                <div className="flex items-center gap-1.5 text-xs font-medium text-loss">
+                  <TrendingDown className="size-3.5" /> Potential loss
+                </div>
+                <p className="mt-1 font-mono text-xl font-semibold text-loss tabular">
+                  -<AnimatedNumber value={calc.cashRisk} format={n => `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} duration={0.4} />
+                </p>
+                <p className="mt-0.5 font-mono text-[11px] text-muted-foreground tabular">
+                  {calc.slUnits.toFixed(1)} {inst.unitLabel}
+                </p>
+              </div>
+
+              <div className="rounded-lg border border-profit/20 bg-profit/5 p-3.5">
+                <div className="flex items-center gap-1.5 text-xs font-medium text-profit">
+                  <TrendingUp className="size-3.5" /> Potential profit
+                </div>
+                <p className="mt-1 font-mono text-xl font-semibold text-profit tabular">
+                  +<AnimatedNumber value={calc.potentialProfit} format={n => `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} duration={0.4} />
+                </p>
+                <p className="mt-0.5 font-mono text-[11px] text-muted-foreground tabular">
+                  {calc.tpUnits > 0 ? `${calc.tpUnits.toFixed(1)} ${inst.unitLabel}` : "Set target"}
+                </p>
+              </div>
+            </div>
+
+            {/* Visual R:R balance bar */}
+            <div className="space-y-2 rounded-lg border border-border bg-secondary/40 p-3.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="inline-flex items-center gap-1.5 font-medium text-muted-foreground">
+                  <ShieldCheck className="size-4 text-brand" /> Reward-to-Risk ratio
+                </span>
+                <span
+                  className={cn(
+                    "font-mono text-base font-semibold tabular",
+                    calc.rr >= 2 ? "text-profit" : calc.rr > 0 ? "text-foreground" : "text-muted-foreground",
+                  )}
+                >
+                  {calc.rr > 0 ? `1 : ${calc.rr.toFixed(2)}` : "TBD"}
+                </span>
+              </div>
+              {calc.rr > 0 && (
+                <div className="flex h-2 overflow-hidden rounded-full bg-secondary">
+                  <div className="bg-loss/80 transition-all" style={{ width: `${100 - rrBarPct}%` }} />
+                  <div className="bg-profit transition-all" style={{ width: `${rrBarPct}%` }} />
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-[11px] text-muted-foreground">
+            <span>Standard MT5 contract sizes (~${calc.usdPerUnit.toFixed(2)} / {inst.unitLabel.split(" ")[0].toLowerCase()} / lot)</span>
+            <Link href="/journal?new=1" className="inline-flex items-center gap-1 font-medium text-brand hover:underline">
+              Log trade <ArrowRight className="size-3" />
+            </Link>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
 }

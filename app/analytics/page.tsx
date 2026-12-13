@@ -6,7 +6,7 @@ import { DashboardLayout } from "@/components/dashboard/dashboard-layout"
 import { AnimatedNumber } from "@/components/animated-number"
 import { ExportReportButton } from "@/components/analytics/export-report"
 import { useDashboard } from "@/context/dashboard-context"
-import { EquityCurveChart } from "@/components/dashboard/trading-charts"
+import { EvilClippedEquityChart } from "@/components/dashboard/evil-charts"
 import {
   getPerformanceByRMultiple, getPerformanceBySymbol, getTradeDistributionByDay,
   getWeekdayPerformance, getSessionPerformance, getHtfBiasAccuracy,
@@ -177,8 +177,29 @@ const LABELS: Record<string, string> = {
 
 /* ─── Chart defaults ─── */
 const AXIS_PROPS = { stroke: "var(--muted-foreground)", fontSize: 11, tickLine: false, axisLine: false }
-const GRID = <CartesianGrid vertical={false} stroke="var(--border)" />
-const GRID_H = <CartesianGrid horizontal={false} stroke="var(--border)" />
+const GRID = <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 3" />
+const GRID_H = <CartesianGrid horizontal={false} stroke="var(--border)" strokeDasharray="3 3" />
+
+const EvilBarPatterns = ({ idPrefix }: { idPrefix: string }) => (
+  <defs>
+    <pattern id={`${idPrefix}-p`} width="6" height="6" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="var(--profit)" fillOpacity={0.2} />
+      <line x1="0" y1="0" x2="0" y2="6" stroke="var(--profit)" strokeWidth="2.4" strokeOpacity={0.85} />
+    </pattern>
+    <pattern id={`${idPrefix}-l`} width="6" height="6" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="var(--loss)" fillOpacity={0.2} />
+      <line x1="0" y1="0" x2="0" y2="6" stroke="var(--loss)" strokeWidth="2.4" strokeOpacity={0.85} />
+    </pattern>
+    <pattern id={`${idPrefix}-b`} width="6" height="6" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="var(--brand)" fillOpacity={0.2} />
+      <line x1="0" y1="0" x2="0" y2="6" stroke="var(--brand)" strokeWidth="2.4" strokeOpacity={0.85} />
+    </pattern>
+    <pattern id={`${idPrefix}-n`} width="6" height="6" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="var(--chart-2)" fillOpacity={0.2} />
+      <line x1="0" y1="0" x2="0" y2="6" stroke="var(--chart-2)" strokeWidth="2.4" strokeOpacity={0.85} />
+    </pattern>
+  </defs>
+)
 const CURSOR = { fill: "var(--accent)", fillOpacity: 0.5 }
 const money = (v: number) => formatMoney(v, { sign: true })
 const pct = (v: number) => `${Number(v).toFixed(1)}%`
@@ -253,12 +274,20 @@ function AnalyticsInner() {
             <div className="h-56">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={rMultiple} layout="vertical" margin={{ left: 8, right: 16 }}>
+                  <EvilBarPatterns idPrefix="an-rm" />
                   {GRID_H}
                   <XAxis type="number" allowDecimals={false} {...AXIS_PROPS} />
                   <YAxis type="category" dataKey="key" width={80} {...AXIS_PROPS} />
                   <Tooltip cursor={CURSOR} content={<ChartTooltip />} />
-                  <Bar dataKey="count" radius={[0, 4, 4, 0]}>
-                    {rMultiple.map((b, i) => <Cell key={i} fill={b.totalPnl > 0 ? "var(--profit)" : b.totalPnl < 0 ? "var(--loss)" : "var(--chart-2)"} />)}
+                  <Bar dataKey="count" radius={[0, 5, 5, 0]}>
+                    {rMultiple.map((b, i) => (
+                      <Cell
+                        key={i}
+                        fill={b.totalPnl > 0 ? "url(#an-rm-p)" : b.totalPnl < 0 ? "url(#an-rm-l)" : "url(#an-rm-n)"}
+                        stroke={b.totalPnl > 0 ? "var(--profit)" : b.totalPnl < 0 ? "var(--loss)" : "var(--chart-2)"}
+                        strokeWidth={0.9}
+                      />
+                    ))}
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
@@ -280,12 +309,20 @@ function AnalyticsInner() {
             <div className="h-56">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={byPnl} layout="vertical" margin={{ left: 8, right: 16 }}>
+                  <EvilBarPatterns idPrefix="an-sym" />
                   {GRID_H}
                   <XAxis type="number" {...AXIS_PROPS} tickFormatter={(v: number) => `$${v}`} />
                   <YAxis type="category" dataKey="symbol" width={72} {...AXIS_PROPS} />
                   <Tooltip cursor={CURSOR} content={<ChartTooltip formatter={money} />} />
-                  <Bar dataKey="netPnl" radius={[0, 4, 4, 0]}>
-                    {byPnl.map((e, i) => <Cell key={i} fill={e.netPnl >= 0 ? "var(--profit)" : "var(--loss)"} />)}
+                  <Bar dataKey="netPnl" radius={[0, 5, 5, 0]}>
+                    {byPnl.map((e, i) => (
+                      <Cell
+                        key={i}
+                        fill={e.netPnl >= 0 ? "url(#an-sym-p)" : "url(#an-sym-l)"}
+                        stroke={e.netPnl >= 0 ? "var(--profit)" : "var(--loss)"}
+                        strokeWidth={0.9}
+                      />
+                    ))}
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
@@ -384,11 +421,12 @@ function AnalyticsInner() {
             <div className="h-40">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={session}>
+                  <EvilBarPatterns idPrefix="an-ses" />
                   {GRID}
                   <XAxis dataKey="session" {...AXIS_PROPS} />
                   <YAxis width={32} {...AXIS_PROPS} domain={[0, 100]} tickFormatter={(v: number) => `${v}%`} />
                   <Tooltip cursor={CURSOR} content={<ChartTooltip formatter={pct} />} />
-                  <Bar dataKey="winRate" fill="var(--brand)" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="winRate" fill="url(#an-ses-b)" stroke="var(--brand)" strokeWidth={0.9} radius={[5, 5, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -419,12 +457,20 @@ function AnalyticsInner() {
             <div className="h-52">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={entryModels} layout="vertical" margin={{ left: 8, right: 16 }}>
+                  <EvilBarPatterns idPrefix="an-mod" />
                   {GRID_H}
                   <XAxis type="number" {...AXIS_PROPS} domain={[0, 100]} tickFormatter={(v: number) => `${v}%`} />
                   <YAxis type="category" dataKey="model" width={96} {...AXIS_PROPS} />
                   <Tooltip cursor={CURSOR} content={<ChartTooltip formatter={pct} />} />
-                  <Bar dataKey="winRate" radius={[0, 4, 4, 0]}>
-                    {entryModels.map((e, i) => <Cell key={i} fill={e.winRate >= 50 ? "var(--profit)" : "var(--loss)"} />)}
+                  <Bar dataKey="winRate" radius={[0, 5, 5, 0]}>
+                    {entryModels.map((e, i) => (
+                      <Cell
+                        key={i}
+                        fill={e.winRate >= 50 ? "url(#an-mod-p)" : "url(#an-mod-l)"}
+                        stroke={e.winRate >= 50 ? "var(--profit)" : "var(--loss)"}
+                        strokeWidth={0.9}
+                      />
+                    ))}
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
@@ -528,15 +574,36 @@ function AnalyticsInner() {
             <div className="h-56">
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart data={monthly}>
+                  <defs>
+                    <pattern id="an-mo-p" width="6" height="6" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+                      <rect width="6" height="6" fill="var(--profit)" fillOpacity={0.2} />
+                      <line x1="0" y1="0" x2="0" y2="6" stroke="var(--profit)" strokeWidth="2.4" strokeOpacity={0.85} />
+                    </pattern>
+                    <pattern id="an-mo-l" width="6" height="6" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+                      <rect width="6" height="6" fill="var(--loss)" fillOpacity={0.2} />
+                      <line x1="0" y1="0" x2="0" y2="6" stroke="var(--loss)" strokeWidth="2.4" strokeOpacity={0.85} />
+                    </pattern>
+                    <filter id="an-mo-glow" x="-20%" y="-20%" width="140%" height="140%">
+                      <feGaussianBlur stdDeviation="2.5" result="blur" />
+                      <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+                    </filter>
+                  </defs>
                   {GRID}
                   <XAxis dataKey="label" {...AXIS_PROPS} />
                   <YAxis yAxisId="l" width={56} {...AXIS_PROPS} tickFormatter={(v: number) => `$${v}`} />
                   <YAxis yAxisId="r" orientation="right" width={36} {...AXIS_PROPS} domain={[0, 100]} tickFormatter={(v: number) => `${v}%`} />
                   <Tooltip cursor={CURSOR} content={<ChartTooltip formatter={(v: number, n: string) => (n === "winRate" ? pct(v) : money(v))} />} />
-                  <Bar yAxisId="l" dataKey="netPnl" radius={[4, 4, 0, 0]}>
-                    {monthly.map((x, i) => <Cell key={i} fill={x.netPnl >= 0 ? "var(--profit)" : "var(--loss)"} />)}
+                  <Bar yAxisId="l" dataKey="netPnl" radius={[5, 5, 0, 0]}>
+                    {monthly.map((x, i) => (
+                      <Cell
+                        key={i}
+                        fill={x.netPnl >= 0 ? "url(#an-mo-p)" : "url(#an-mo-l)"}
+                        stroke={x.netPnl >= 0 ? "var(--profit)" : "var(--loss)"}
+                        strokeWidth={0.9}
+                      />
+                    ))}
                   </Bar>
-                  <Line yAxisId="r" type="monotone" dataKey="winRate" stroke="var(--chart-2)" strokeWidth={2} dot={{ r: 3, fill: "var(--chart-2)" }} />
+                  <Line yAxisId="r" type="monotone" dataKey="winRate" stroke="var(--chart-2)" strokeWidth={2.2} filter="url(#an-mo-glow)" dot={{ r: 3, fill: "var(--chart-2)" }} />
                 </ComposedChart>
               </ResponsiveContainer>
             </div>
@@ -564,7 +631,7 @@ function AnalyticsInner() {
         if (!trades.length) return <NoData description={NEEDS_TRADES} />
         return (
           <div className="space-y-5">
-            <EquityCurveChart height={240} />
+            <EvilClippedEquityChart height={240} />
             {equity.length > 0 && (
               <div>
                 <p className="mb-2 text-xs font-medium text-muted-foreground">Drawdown from peak</p>

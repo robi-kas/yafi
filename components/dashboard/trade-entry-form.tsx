@@ -8,12 +8,76 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { X, Upload, AlertTriangle } from "@/components/icons"
+import { X, AlertTriangle } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { resolveScreenshotList, screenshotKind } from "@/lib/screenshot-upload"
 import { usdPerPointPerLot } from "@/lib/instruments"
 import { calcResult } from "@/lib/trading-metrics"
 import { SymbolLogo, SymbolWithLogo } from "@/components/symbol-logo"
+import { MagneticSlider } from "@/components/ui/magnetic-slider"
+import { FileDropzone, type FileDropzoneItem, type FileDropzoneUpload } from "@/components/arc/file-dropzone/file-dropzone"
+
+const EMOTION_STOPS = [
+  "1 · Calm",
+  "2 · Composed",
+  "3 · Steady",
+  "4 · Focused",
+  "5 · Alert",
+  "6 · Tense",
+  "7 · Anxious",
+  "8 · Impulsive",
+  "9 · Tilted",
+  "10 · Extreme",
+] as const
+
+const emotionFill = (value: number) =>
+  value >= 8 ? "var(--loss)" : value >= 5 ? "var(--warning)" : "var(--brand)"
+
+type ScreenshotSlot = "htf" | "entry" | "exit"
+
+const fileKey = (f: File) => `${f.name}-${f.size}-${f.lastModified}`
+
+function readFileAsDataUrl(
+  file: File,
+  onProgress: (percent: number) => void,
+  signal: AbortSignal
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new DOMException("Aborted", "AbortError"))
+      return
+    }
+    const reader = new FileReader()
+    const onAbort = () => {
+      try {
+        reader.abort()
+      } catch {}
+      reject(new DOMException("Aborted", "AbortError"))
+    }
+    signal.addEventListener("abort", onAbort, { once: true })
+    reader.onprogress = (ev) => {
+      if (ev.lengthComputable && ev.total > 0) {
+        onProgress(Math.min(90, Math.round((ev.loaded / ev.total) * 90)))
+      }
+    }
+    reader.onerror = () => {
+      signal.removeEventListener("abort", onAbort)
+      reject(new Error("Could not read image file"))
+    }
+    reader.onloadend = () => {
+      signal.removeEventListener("abort", onAbort)
+      if (signal.aborted) return
+      if (typeof reader.result === "string") {
+        onProgress(100)
+        resolve(reader.result)
+      } else {
+        reject(new Error("Unsupported image data"))
+      }
+    }
+    onProgress(15)
+    reader.readAsDataURL(file)
+  })
+}
 
 // Native selects/textareas kept (optgroups, required validation) but styled to match ui/input.
 const selectCls =
@@ -140,16 +204,31 @@ export function TradeEntryForm({ onClose, initialTrade, defaultEntryTime }: Trad
     setRiskPercentHydrated(!initialTrade)
   }, [initialTrade?.id, selectedAccountId])
 
-  const [screenshots, setScreenshots] = useState<{ htf: string[]; entry: string[]; exit: string[] }>({
+  const [savedScreenshots, setSavedScreenshots] = useState<{ htf: string[]; entry: string[]; exit: string[] }>({
     htf: [],
     entry: [],
     exit: [],
+  })
+  const [newScreenshots, setNewScreenshots] = useState<{ htf: string[]; entry: string[]; exit: string[] }>({
+    htf: [],
+    entry: [],
+    exit: [],
+  })
+  const [activeShotSlot, setActiveShotSlot] = useState<ScreenshotSlot>("htf")
+  const slotFilesRef = React.useRef<Record<ScreenshotSlot, File[]>>({ htf: [], entry: [], exit: [] })
+  const uploadedShotMapRef = React.useRef<Record<ScreenshotSlot, Map<string, string>>>({
+    htf: new Map(),
+    entry: new Map(),
+    exit: new Map(),
   })
   const [showCustomSymbol, setShowCustomSymbol] = useState(
     initialTrade ? !Object.values(MARKET_SYMBOLS).flat().includes(initialTrade.symbol) : false
   )
 
   useEffect(() => {
+    slotFilesRef.current = { htf: [], entry: [], exit: [] }
+    uploadedShotMapRef.current = { htf: new Map(), entry: new Map(), exit: new Map() }
+    setNewScreenshots({ htf: [], entry: [], exit: [] })
     if (initialTrade?.screenshots) {
       const all = initialTrade.screenshots
       // Stored files carry their slot in the name (htf-/entry-/exit-); older
@@ -161,17 +240,24 @@ export function TradeEntryForm({ onClose, initialTrade, defaultEntryTime }: Trad
           const slot = k === "htf" || k === "entry" || k === "exit" ? k : (["htf", "entry", "exit"] as const)[Math.min(i, 2)]
           next[slot].push(s)
         })
-        setScreenshots(next)
+        setSavedScreenshots(next)
       } else {
-        setScreenshots({
+        setSavedScreenshots({
           htf: all.length > 0 ? [all[0]] : [],
           entry: all.length > 1 ? [all[1]] : [],
           exit: all.length > 2 ? all.slice(2) : [],
         })
       }
+    } else {
+      setSavedScreenshots({ htf: [], entry: [], exit: [] })
     }
   }, [initialTrade?.id])
 
+  const screenshots = {
+    htf: [...savedScreenshots.htf, ...newScreenshots.htf],
+    entry: [...savedScreenshots.entry, ...newScreenshots.entry],
+    exit: [...savedScreenshots.exit, ...newScreenshots.exit],
+  }
   const allScreenshots = [...screenshots.htf, ...screenshots.entry, ...screenshots.exit]
 
   const sessionOptions = ["London", "New York", "Asia", "London Open", "NY Open", "London/NY Overlap"]
@@ -343,22 +429,27 @@ export function TradeEntryForm({ onClose, initialTrade, defaultEntryTime }: Trad
     setRiskPercentHydrated(true)
   }, [initialTrade, riskPercentHydrated, effectiveBalance])
 
-  const handleScreenshotUpload = (type: "htf" | "entry" | "exit", e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files
-    if (files) {
-      Array.from(files).forEach(file => {
-        const reader = new FileReader()
-        reader.onloadend = () => {
-          const base64 = reader.result as string
-          setScreenshots(prev => ({ ...prev, [type]: [...prev[type], base64] }))
-        }
-        reader.readAsDataURL(file)
-      })
-    }
+  const syncSlotFromFiles = (slot: ScreenshotSlot, files: File[]) => {
+    slotFilesRef.current[slot] = files
+    const map = uploadedShotMapRef.current[slot]
+    const urls = files
+      .map((f) => map.get(fileKey(f)))
+      .filter((v): v is string => typeof v === "string")
+    setNewScreenshots((prev) => ({ ...prev, [slot]: urls }))
   }
 
-  const removeScreenshot = (type: "htf" | "entry" | "exit", index: number) => {
-    setScreenshots(prev => ({
+  const makeSlotUpload = (slot: ScreenshotSlot): FileDropzoneUpload => async (
+    item: FileDropzoneItem,
+    { onProgress, signal }
+  ) => {
+    if (!item.file) throw new Error("Missing image file")
+    const dataUrl = await readFileAsDataUrl(item.file, onProgress, signal)
+    uploadedShotMapRef.current[slot].set(fileKey(item.file), dataUrl)
+    syncSlotFromFiles(slot, slotFilesRef.current[slot])
+  }
+
+  const removeSavedScreenshot = (type: ScreenshotSlot, index: number) => {
+    setSavedScreenshots((prev) => ({
       ...prev,
       [type]: prev[type].filter((_, i) => i !== index),
     }))
@@ -524,42 +615,11 @@ export function TradeEntryForm({ onClose, initialTrade, defaultEntryTime }: Trad
   const emotionBefore = formData.emotionBefore || 0
   const emotionAfter = formData.emotionAfter || 0
 
-  const screenshotUploader = (type: "htf" | "entry" | "exit", label: string) => (
-    <div className="rounded-lg border border-dashed border-border bg-background/40 p-4 text-center transition-colors hover:border-brand/50 hover:bg-brand-soft/40">
-      <input
-        type="file"
-        multiple
-        accept="image/*"
-        onChange={(e) => handleScreenshotUpload(type, e)}
-        className="hidden"
-        id={`screenshot-${type}`}
-      />
-      <label htmlFor={`screenshot-${type}`} className="flex cursor-pointer flex-col items-center gap-1.5">
-        <span className="flex size-8 items-center justify-center rounded-full bg-secondary text-muted-foreground">
-          <Upload className="size-4" />
-        </span>
-        <p className="text-xs font-medium">{label}</p>
-        <p className="text-[11px] text-muted-foreground">Click to upload</p>
-      </label>
-      {screenshots[type].length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-2">
-          {screenshots[type].map((s, i) => (
-            <div key={i} className="relative group">
-              <img src={s} alt={`${label} ${i + 1}`} className="h-12 w-16 rounded-md border border-border object-cover" />
-              <button
-                type="button"
-                onClick={() => removeScreenshot(type, i)}
-                className="absolute -right-1.5 -top-1.5 rounded-full bg-loss p-0.5 opacity-0 transition-opacity group-hover:opacity-100"
-                aria-label="Remove screenshot"
-              >
-                <X className="w-3 h-3 text-white" />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  )
+  const SLOT_META: { key: ScreenshotSlot; label: string; hint: string }[] = [
+    { key: "htf", label: "HTF Screenshot", hint: "Higher timeframe bias, liquidity & market structure" },
+    { key: "entry", label: "Entry Screenshot", hint: "Execution trigger, entry model & stop placement" },
+    { key: "exit", label: "Exit Screenshot", hint: "Trade management, partials & final outcome" },
+  ]
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
@@ -1183,38 +1243,88 @@ export function TradeEntryForm({ onClose, initialTrade, defaultEntryTime }: Trad
             </h3>
             <div className="mb-5 grid grid-cols-1 gap-6 sm:grid-cols-2">
               <div>
-                <Label className={labelCls}>Before Trade Emotion</Label>
-                <div className="flex items-center gap-3 mt-1">
-                  <input
-                    type="range"
-                    min="1"
-                    max="10"
-                    value={emotionBefore}
-                    onChange={(e) => handleInputChange("emotionBefore", parseInt(e.target.value))}
-                    className="flex-1 accent-brand"
-                  />
-                  <span className="w-6 text-center font-mono text-sm tabular">{emotionBefore}</span>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <Label className={labelCls}>Before Trade Emotion</Label>
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={cn(
+                        "rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium tabular transition-colors",
+                        emotionBefore === 0
+                          ? "border-border bg-secondary text-muted-foreground"
+                          : emotionBefore >= 8
+                            ? "border-loss/30 bg-loss/10 text-loss"
+                            : emotionBefore >= 5
+                              ? "border-warning/30 bg-warning/10 text-warning"
+                              : "border-brand/30 bg-brand-soft text-brand"
+                      )}
+                    >
+                      {emotionBefore > 0 ? EMOTION_STOPS[emotionBefore - 1] : "Not rated"}
+                    </span>
+                    {emotionBefore > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => handleInputChange("emotionBefore", 0)}
+                        className="rounded px-1 text-[10px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                        aria-label="Clear before trade emotion"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <div className="flex justify-between text-xs text-muted-foreground mt-1">
+                <MagneticSlider
+                  stops={EMOTION_STOPS}
+                  value={emotionBefore > 0 ? emotionBefore - 1 : -1}
+                  onValueChange={(idx) => handleInputChange("emotionBefore", idx + 1)}
+                  fillColor={emotionFill(emotionBefore)}
+                  ariaLabel="Before Trade Emotion"
+                />
+                <div className="mt-1.5 flex justify-between text-[11px] text-muted-foreground">
                   <span>Calm (1)</span>
+                  <span>Focused (4)</span>
                   <span>Extreme (10)</span>
                 </div>
               </div>
               <div>
-                <Label className={labelCls}>After Trade Emotion</Label>
-                <div className="flex items-center gap-3 mt-1">
-                  <input
-                    type="range"
-                    min="1"
-                    max="10"
-                    value={emotionAfter}
-                    onChange={(e) => handleInputChange("emotionAfter", parseInt(e.target.value))}
-                    className="flex-1 accent-brand"
-                  />
-                  <span className="w-6 text-center font-mono text-sm tabular">{emotionAfter}</span>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <Label className={labelCls}>After Trade Emotion</Label>
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={cn(
+                        "rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium tabular transition-colors",
+                        emotionAfter === 0
+                          ? "border-border bg-secondary text-muted-foreground"
+                          : emotionAfter >= 8
+                            ? "border-loss/30 bg-loss/10 text-loss"
+                            : emotionAfter >= 5
+                              ? "border-warning/30 bg-warning/10 text-warning"
+                              : "border-brand/30 bg-brand-soft text-brand"
+                      )}
+                    >
+                      {emotionAfter > 0 ? EMOTION_STOPS[emotionAfter - 1] : "Not rated"}
+                    </span>
+                    {emotionAfter > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => handleInputChange("emotionAfter", 0)}
+                        className="rounded px-1 text-[10px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                        aria-label="Clear after trade emotion"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <div className="flex justify-between text-xs text-muted-foreground mt-1">
+                <MagneticSlider
+                  stops={EMOTION_STOPS}
+                  value={emotionAfter > 0 ? emotionAfter - 1 : -1}
+                  onValueChange={(idx) => handleInputChange("emotionAfter", idx + 1)}
+                  fillColor={emotionFill(emotionAfter)}
+                  ariaLabel="After Trade Emotion"
+                />
+                <div className="mt-1.5 flex justify-between text-[11px] text-muted-foreground">
                   <span>Calm (1)</span>
+                  <span>Focused (4)</span>
                   <span>Extreme (10)</span>
                 </div>
               </div>
@@ -1263,23 +1373,97 @@ export function TradeEntryForm({ onClose, initialTrade, defaultEntryTime }: Trad
 
            {/* SECTION 11: SCREENSHOTS */}
            <div className={sectionCls}>
-             <h3 className="mb-4 flex items-center gap-2.5 text-sm font-semibold">
-               <span className="flex size-6 items-center justify-center rounded-full bg-brand-soft font-mono text-[11px] font-semibold text-brand tabular">11</span>
-               Screenshots
-             </h3>
-             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-               {screenshotUploader("htf", "HTF Screenshot")}
-               {screenshotUploader("entry", "Entry Screenshot")}
-               {screenshotUploader("exit", "Exit Screenshot")}
+             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+               <h3 className="flex items-center gap-2.5 text-sm font-semibold">
+                 <span className="flex size-6 items-center justify-center rounded-full bg-brand-soft font-mono text-[11px] font-semibold text-brand tabular">11</span>
+                 Screenshots
+               </h3>
+               <span className="font-mono text-xs text-muted-foreground tabular">
+                 {allScreenshots.length} attached · Drag, click or Ctrl+V to paste
+               </span>
              </div>
+
+             <div className="mb-3 grid grid-cols-3 gap-1.5 rounded-lg border border-border bg-secondary/50 p-1">
+               {SLOT_META.map((slot) => {
+                 const count = screenshots[slot.key].length
+                 const active = activeShotSlot === slot.key
+                 return (
+                   <button
+                     key={slot.key}
+                     type="button"
+                     onClick={() => setActiveShotSlot(slot.key)}
+                     onDragEnter={() => setActiveShotSlot(slot.key)}
+                     className={cn(
+                       "flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
+                       active
+                         ? "bg-card text-foreground shadow-xs border border-border/60"
+                         : "text-muted-foreground hover:text-foreground"
+                     )}
+                   >
+                     <span className="truncate">{slot.label.replace(" Screenshot", "")}</span>
+                     {count > 0 && (
+                       <span className="rounded-full bg-brand-soft px-1.5 py-0.2 font-mono text-[10px] font-semibold text-brand tabular">
+                         {count}
+                       </span>
+                     )}
+                   </button>
+                 )
+               })}
+             </div>
+
+             {SLOT_META.map((slot) => (
+               <div key={`${initialTrade?.id ?? "new"}-${slot.key}`} className={activeShotSlot === slot.key ? "block space-y-3" : "hidden"}>
+                 <FileDropzone
+                   accept="image/*"
+                   multiple
+                   maxFiles={Math.max(1, 5 - savedScreenshots[slot.key].length)}
+                   maxSize={10 * 1024 * 1024}
+                   compactAt={2}
+                   listPlacement="inside"
+                   label={`Add ${slot.label.toLowerCase()}`}
+                   dropLabel={`Drop ${slot.label.toLowerCase()}`}
+                   description={slot.hint}
+                   note="PNG, JPG, WebP up to 10 MB · Paste with Ctrl+V / ⌘V"
+                   onUpload={makeSlotUpload(slot.key)}
+                   onFilesChange={(files) => syncSlotFromFiles(slot.key, files)}
+                 />
+                 {savedScreenshots[slot.key].length > 0 && (
+                   <div className="rounded-lg border border-border bg-card/70 p-2.5">
+                     <p className="mb-2 text-[11px] font-medium text-muted-foreground">
+                       Saved {slot.label.toLowerCase()}s ({savedScreenshots[slot.key].length})
+                     </p>
+                     <div className="flex flex-wrap gap-2">
+                       {savedScreenshots[slot.key].map((s, i) => (
+                         <div key={i} className="group relative">
+                           <img
+                             src={s}
+                             alt={`${slot.label} saved ${i + 1}`}
+                             className="h-14 w-20 rounded-md border border-border object-cover"
+                           />
+                           <button
+                             type="button"
+                             onClick={() => removeSavedScreenshot(slot.key, i)}
+                             className="absolute -right-1.5 -top-1.5 rounded-full bg-loss p-0.5 text-white opacity-0 shadow-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                             aria-label={`Remove saved ${slot.label} ${i + 1}`}
+                           >
+                             <X className="h-3 w-3" />
+                           </button>
+                         </div>
+                       ))}
+                     </div>
+                   </div>
+                 )}
+               </div>
+             ))}
+
              {formData.tradeStatus === "closed" && (
-               <p className="mt-2 text-xs text-muted-foreground">
+               <p className="mt-2.5 text-xs text-muted-foreground">
                  {(() => {
                    let count = 0
                    if (screenshots.htf.length > 0) count++
                    if (screenshots.entry.length > 0) count++
                    if (screenshots.exit.length > 0) count++
-                   return `${count} / 3 screenshots uploaded`
+                   return `${count} / 3 screenshot stages covered`
                  })()}
                </p>
              )}
