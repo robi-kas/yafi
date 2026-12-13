@@ -397,7 +397,7 @@ export function StockMetricCard({
 
       <div
         ref={chartRef}
-        className="spc-chart"
+        className={cn("spc-chart", prepared.length <= 1 && "!mb-0")}
         onPointerDown={(e) => {
           if (e.pointerType !== "mouse") {
             try {
@@ -445,34 +445,33 @@ export function StockMetricCard({
         <span ref={dotRef} className="spc-dot" style={{ opacity: 0, transition: "none" }} />
       </div>
 
-      <div className="t-tabs" role="tablist" aria-label={`${title} range`}>
-        <span ref={pillRef} className="t-tabs-pill" aria-hidden="true" />
-        {prepared.map((r, i) => (
-          <button
-            key={r.id}
-            ref={(el) => {
-              tabRefs.current[i] = el
-            }}
-            type="button"
-            className="t-tab"
-            role="tab"
-            aria-selected={cur === i}
-            onClick={() => handleTabClick(i)}
-            onPointerDown={handleTabPointerDown}
-          >
-            {r.label}
-          </button>
-        ))}
-      </div>
+      {prepared.length > 1 && (
+        <div className="t-tabs" role="tablist" aria-label={`${title} range`}>
+          <span ref={pillRef} className="t-tabs-pill" aria-hidden="true" />
+          {prepared.map((r, i) => (
+            <button
+              key={r.id}
+              ref={(el) => {
+                tabRefs.current[i] = el
+              }}
+              type="button"
+              className="t-tab"
+              role="tab"
+              aria-selected={cur === i}
+              onClick={() => handleTabClick(i)}
+              onPointerDown={handleTabPointerDown}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
 
 const DASHBOARD_RANGES = [
-  { id: "10", label: "10T", cap: "Last 10 trades", count: 10 },
-  { id: "30", label: "30T", cap: "Last 30 trades", count: 30 },
-  { id: "90", label: "90T", cap: "Last 90 trades", count: 90 },
-  { id: "all", label: "All", cap: "All closed trades", count: Infinity },
+  { id: "all", label: "All", cap: "Hover chart to inspect trades", count: Infinity },
 ] as const
 
 const BREAKEVEN_TOLERANCE_USD = 0.001
