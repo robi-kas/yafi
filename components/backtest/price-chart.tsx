@@ -21,12 +21,13 @@ type Bar = [number, number, number, number, number]
 type Tool = "cursor" | "trend" | "hline" | "rect" | "fib" | "eraser"
 
 const C = {
-  up: "#2ebd85",
-  down: "#f6465d",
+  // Candlesticks styled after transitions.dev Crypto Candle Chart (cZuiBEY7Ogh)
+  up: "#3fcf6a",
+  down: "#f06464",
   text: "#8b8b94",
-  grid: "rgba(255,255,255,0.035)",
+  grid: "rgba(255,255,255,0.05)",
   border: "rgba(255,255,255,0.07)",
-  crosshair: "rgba(255,255,255,0.28)",
+  crosshair: "rgba(255,255,255,0.20)",
   sma20: "#facc15",
   ema50: "#38bdf8",
   ema200: "#c084fc",
@@ -506,17 +507,26 @@ export function PriceChart({
           <ToolButton label="Remove all drawings" disabled={!drawings.length} onClick={() => { if (window.confirm(`Remove all ${drawings.length} drawings on ${symbol}?`)) commit([]) }}>{ICONS.clear}</ToolButton>
         </div>
 
-        {/* Chart */}
-        <div className="relative min-w-0 flex-1">
+        {/* Chart (candlestick palette & dark surface inspired by Crypto Candle Chart) */}
+        <div className="relative min-w-0 flex-1 bg-[#161616]">
           {shown && (
             <div className="pointer-events-none absolute left-3 top-2 z-10 space-y-0.5 font-mono text-[11px] tabular">
-              <div className="flex flex-wrap gap-x-2.5">
+              <div className="flex flex-wrap items-center gap-x-2.5">
                 {(["o", "h", "l", "c"] as const).map(k => (
-                  <span key={k} className="text-muted-foreground">
-                    {k.toUpperCase()} <span className={shown.c >= shown.o ? "text-[#2ebd85]" : "text-[#f6465d]"}>{fmt(shown[k])}</span>
+                  <span key={k} className="text-[#cacaca]/70">
+                    {k.toUpperCase()} <span className={shown.c >= shown.o ? "text-[#3fcf6a]" : "text-[#f06464]"}>{fmt(shown[k])}</span>
                   </span>
                 ))}
-                {chg != null && <span className={chg >= 0 ? "text-[#2ebd85]" : "text-[#f6465d]"}>{chg >= 0 ? "+" : ""}{chg.toFixed(2)}%</span>}
+                {chg != null && (
+                  <span
+                    className={cn(
+                      "inline-flex h-[18px] items-center rounded-full px-1.5 text-[10px] font-medium",
+                      chg >= 0 ? "bg-[#12301f] text-[#7ee2a0]" : "bg-[#3a1719] text-[#ff9a9a]"
+                    )}
+                  >
+                    {chg >= 0 ? "+" : "−"}{Math.abs(chg).toFixed(2)}%
+                  </span>
+                )}
               </div>
               {shown.values.length > 0 && (
                 <div className="flex flex-wrap gap-x-2.5">
