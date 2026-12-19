@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { encryptSecret, decryptSecret, isSecretBoxConfigured, SecretBoxError } from '../lib/secret-box'
 
 import { encryptSecret, decryptSecret, isSecretBoxConfigured, SecretBoxError } from '../lib/secret-box'
 
